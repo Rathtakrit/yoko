@@ -1,6 +1,7 @@
 import './style.css';
 import {
   BlobTracker,
+  HitDetector,
   MarkerTrackManager,
   sampleColorRangeFromPatch,
   withHueTolerance,
@@ -12,17 +13,19 @@ import {
 import { FrameScanner, startFrontCamera } from './app/camera';
 import { HudController, queryHudElements, type UiMode } from './app/hud';
 import { OverlayRenderer, type PickReticle } from './app/overlayRenderer';
-import { loadPersistedState, savePersistedState } from './app/storage';
+import { cloneDefaultZones, loadPersistedState, savePersistedState } from './app/storage';
+import { ZonesEditor } from './app/zonesEditor';
 
 const video = document.getElementById('camera-video') as HTMLVideoElement;
 const stage = document.getElementById('stage') as HTMLElement;
 const overlayCanvas = document.getElementById('overlay-canvas') as HTMLCanvasElement;
 
-const hud = new HudController(queryHudElements());
 const els = queryHudElements();
+const hud = new HudController(els);
 const scanner = new FrameScanner();
 const blobTracker = new BlobTracker();
 const trackManager = new MarkerTrackManager();
+const hitDetector = new HitDetector();
 const overlay = new OverlayRenderer();
 
 let state = loadPersistedState();
@@ -77,14 +80,28 @@ const zoneFlashMs: Record<ZoneId, number> = {
 };
 let pickReticle: PickReticle | null = null;
 let lastVideoTime = -1;
+let lastProcessedMs = -Infinity;
 let loopsStarted = false;
 
 function persist(): void {
   savePersistedState(state);
 }
 
+const zonesEditor = new ZonesEditor(overlayCanvas, {
+  getEnabled: () => uiMode === 'zones',
+  getZones: () => state.zones,
+  onChange: (zones) => {
+    state.zones = zones;
+  },
+  onCommit: (zones) => {
+    state.zones = zones;
+    persist();
+  },
+});
+
 function setMode(next: UiMode): void {
   uiMode = next;
+  zonesEditor.setEnabled(next === 'zones');
   hud.syncMode(uiMode, state.calibration);
 }
 
@@ -108,8 +125,17 @@ els.pickFootBtn.addEventListener('click', () => {
   setMode(uiMode === 'pick-foot' ? 'play' : 'pick-foot');
 });
 
+els.zonesBtn.addEventListener('click', () => {
+  setMode(uiMode === 'zones' ? 'play' : 'zones');
+});
+
 els.modeDoneBtn.addEventListener('click', () => {
   setMode('play');
+});
+
+els.resetCountsBtn.addEventListener('click', () => {
+  hud.resetCounts();
+  hitDetector.reset();
 });
 
 els.modeSecondaryBtn.addEventListener('click', () => {
@@ -119,6 +145,12 @@ els.modeSecondaryBtn.addEventListener('click', () => {
     persist();
     hud.syncCalibrationSwatches(state.calibration);
     hud.syncMode(uiMode, state.calibration);
+    return;
+  }
+
+  if (uiMode === 'zones') {
+    state.zones = cloneDefaultZones();
+    persist();
   }
 });
 
@@ -174,6 +206,7 @@ function processVideoFrame(nowMs: number): void {
   const captured = scanner.captureMirroredFrame(video, rect.width, rect.height);
   if (!captured) return;
 
+  lastProcessedMs = nowMs;
   latestScanImage = captured.imageData;
   const detection = blobTracker.detect(
     captured.imageData.data,
@@ -182,6 +215,16 @@ function processVideoFrame(nowMs: number): void {
     state.calibration,
   );
   latestMarkers = trackManager.update(detection, nowMs);
+
+  // Skip hit firing while dragging zones so editing doesn't pollute hit counts
+  if (uiMode !== 'zones') {
+    const hits = hitDetector.process(latestMarkers, state.zones, nowMs);
+    for (const hit of hits) {
+      zoneFlashMs[hit.zone] = hit.timestampMs;
+      hud.registerHit(hit);
+    }
+  }
+
   const elapsed = performance.now() - start;
   hud.recordFramePerf(nowMs, elapsed);
 }
@@ -206,19 +249,21 @@ function startLoops(): void {
     if (
       typeof rvfcVideo.requestVideoFrameCallback !== 'function' &&
       video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-      video.currentTime !== lastVideoTime
+      (video.currentTime !== lastVideoTime || now - lastProcessedMs > 40)
     ) {
       lastVideoTime = video.currentTime;
       processVideoFrame(now);
     }
+
+    hud.tickBannerFade(now);
 
     overlay.render(overlayCanvas, {
       zones: state.zones,
       zoneFlashMs,
       markers: latestMarkers,
       calibration: state.calibration,
-      editZones: false,
-      activeEditZoneId: null,
+      editZones: uiMode === 'zones',
+      activeEditZoneId: zonesEditor.activeZoneId,
       pickReticle,
       nowMs: now,
     });
