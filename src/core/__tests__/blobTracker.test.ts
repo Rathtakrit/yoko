@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { BlobTracker } from '../blobTracker';
+import type { CalibrationConfig } from '../types';
+
+function drawFilledCircle(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  cx: number,
+  cy: number,
+  radius: number,
+  r: number,
+  g: number,
+  b: number,
+): void {
+  const rSq = radius * radius;
+  const xMin = Math.max(0, Math.floor(cx - radius));
+  const xMax = Math.min(width - 1, Math.ceil(cx + radius));
+  const yMin = Math.max(0, Math.floor(cy - radius));
+  const yMax = Math.min(height - 1, Math.ceil(cy + radius));
+
+  for (let y = yMin; y <= yMax; y++) {
+    for (let x = xMin; x <= xMax; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      if (dx * dx + dy * dy <= rSq) {
+        const idx = (y * width + x) * 4;
+        rgba[idx] = r;
+        rgba[idx + 1] = g;
+        rgba[idx + 2] = b;
+        rgba[idx + 3] = 255;
+      }
+    }
+  }
+}
+
+function createBackgroundFrame(width: number, height: number): Uint8ClampedArray {
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      // Neutral dim room background (low saturation)
+      const base = 35 + ((x * 3 + y * 5) % 50);
+      rgba[idx] = base;
+      rgba[idx + 1] = base + 3;
+      rgba[idx + 2] = base + 6;
+      rgba[idx + 3] = 255;
+    }
+  }
+  return rgba;
+}
+
+const TEST_CALIBRATION: CalibrationConfig = {
+  // Neon green sticks (~120°)
+  stick: {
+    hueCenter: 120,
+    hueTolerance: 22,
+    minSaturation: 0.45,
+    minValue: 0.35,
+    sampleHex: '#22ee44',
+  },
+  // Bright magenta/pink foot marker (~315°)
+  foot: {
+    hueCenter: 315,
+    hueTolerance: 22,
+    minSaturation: 0.45,
+    minValue: 0.35,
+    sampleHex: '#f030b8',
+  },
+};
+
+describe('BlobTracker', () => {
+  it('detects two separate stick blobs and one foot blob while filtering tiny noise', () => {
+    const width = 160;
+    const height = 120;
+    const rgba = createBackgroundFrame(width, height);
+
+    // Left stick around (40, 30), Right stick around (120, 42)
+    drawFilledCircle(rgba, width, height, 40, 30, 5, 30, 235, 50);
+    drawFilledCircle(rgba, width, height, 120, 42, 4, 40, 240, 55);
+    // Foot around (80, 95)
+    drawFilledCircle(rgba, width, height, 80, 95, 6, 235, 40, 180);
+
+    // Inject 2-pixel green noise dot (below default minStickPixels=6)
+    const nIdx = (10 * width + 10) * 4;
+    rgba[nIdx] = 30;
+    rgba[nIdx + 1] = 240;
+    rgba[nIdx + 2] = 40;
+    rgba[nIdx + 4] = 30;
+    rgba[nIdx + 5] = 240;
+    rgba[nIdx + 6] = 40;
+
+    const tracker = new BlobTracker();
+    const res = tracker.detect(rgba, width, height, TEST_CALIBRATION);
+
+    expect(res.sticks).toHaveLength(2);
+    const sortedSticks = [...res.sticks].sort((a, b) => a.x - b.x);
+    expect(sortedSticks[0].x).toBeCloseTo(40.5 / width, 2);
+    expect(sortedSticks[0].y).toBeCloseTo(30.5 / height, 2);
+    expect(sortedSticks[1].x).toBeCloseTo(120.5 / width, 2);
+    expect(sortedSticks[1].y).toBeCloseTo(42.5 / height, 2);
+
+    expect(res.foot).not.toBeNull();
+    expect(res.foot!.x).toBeCloseTo(80.5 / width, 2);
+    expect(res.foot!.y).toBeCloseTo(95.5 / height, 2);
+  });
+
+  it('processes 160x120 frames in < 2.0 ms on average', () => {
+    const width = 160;
+    const height = 120;
+    const rgba = createBackgroundFrame(width, height);
+
+    drawFilledCircle(rgba, width, height, 36, 36, 5, 35, 240, 45);
+    drawFilledCircle(rgba, width, height, 122, 38, 5, 35, 240, 45);
+    drawFilledCircle(rgba, width, height, 82, 92, 7, 240, 35, 190);
+
+    const tracker = new BlobTracker();
+
+    // Warm up JIT
+    for (let i = 0; i < 15; i++) {
+      tracker.detect(rgba, width, height, TEST_CALIBRATION);
+    }
+
+    const iterations = 100;
+    const t0 = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      const out = tracker.detect(rgba, width, height, TEST_CALIBRATION);
+      expect(out.sticks.length).toBe(2);
+    }
+    const elapsedMs = performance.now() - t0;
+    const avgMs = elapsedMs / iterations;
+
+    console.info(`[bench] BlobTracker 160x120 avg: ${avgMs.toFixed(3)} ms/frame`);
+    expect(avgMs).toBeLessThan(2.0);
+  });
+});
