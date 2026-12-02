@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0a0c10" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>YOKO — You Only Kick Once</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="top-bar">
+        <div class="brand">YOKO</div>
+        <div id="perf-hud" class="perf-hud" aria-live="polite">-- fps · -- ms</div>
+        <button id="rec-btn" type="button" class="rec-btn" disabled title="Record local clip + hit JSON">
+          <span class="rec-dot" aria-hidden="true"></span>
+          <span id="rec-label">REC</span>
+        </button>
+      </header>
+
+      <main id="stage" class="stage">
+        <video id="camera-video" class="camera-video" autoplay muted playsinline></video>
+        <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+
+        <div id="hit-banner" class="hit-banner hidden" aria-live="polite">
+          <span id="hit-banner-zone">SNARE</span>
+          <span id="hit-banner-count">×0</span>
+        </div>
+
+        <div id="mode-toolbar" class="mode-toolbar hidden" role="region" aria-label="Editor controls">
+          <div class="mode-header">
+            <span id="mode-title" class="mode-title"></span>
+            <span id="mode-hint" class="mode-hint"></span>
+          </div>
+          <div id="tolerance-row" class="tolerance-row hidden">
+            <label for="tolerance-slider">
+              Tolerance <span id="tolerance-value">18°</span>
+            </label>
+            <input id="tolerance-slider" type="range" min="6" max="45" step="1" value="18" />
+          </div>
+          <div class="mode-actions">
+            <button id="mode-secondary-btn" type="button" class="btn btn-sm btn-ghost hidden"></button>
+            <button id="mode-done-btn" type="button" class="btn btn-sm btn-primary">Done</button>
+          </div>
+        </div>
+
+        <div id="recording-toast" class="recording-toast hidden" role="status">
+          <span id="recording-summary" class="recording-summary"></span>
+          <div class="toast-actions">
+            <a id="download-video-link" class="btn btn-sm btn-primary" download>Save Video</a>
+            <a id="download-json-link" class="btn btn-sm btn-secondary" download>Save JSON</a>
+            <button id="dismiss-toast-btn" type="button" class="btn btn-sm btn-ghost" aria-label="Dismiss">✕</button>
+          </div>
+        </div>
+
+        <div id="camera-error" class="camera-error hidden" role="alert">
+          <div class="camera-error-card">
+            <h2 id="camera-error-title">Camera unavailable</h2>
+            <p id="camera-error-message"></p>
+            <button id="retry-camera-btn" type="button" class="btn btn-primary">Retry Camera</button>
+          </div>
+        </div>
+      </main>
+
+      <footer class="bottom-bar">
+        <div class="controls-row">
+          <button id="pick-stick-btn" type="button" class="btn btn-control">
+            <span id="stick-swatch" class="swatch" aria-hidden="true"></span>
+            <span>Pick Stick</span>
+          </button>
+          <button id="pick-foot-btn" type="button" class="btn btn-control">
+            <span id="foot-swatch" class="swatch" aria-hidden="true"></span>
+            <span>Pick Foot</span>
+          </button>
+          <button id="zones-btn" type="button" class="btn btn-control">
+            <span>Zones</span>
+          </button>
+        </div>
+        <div class="counters-row">
+          <div class="counters">
+            <span class="counter counter-hihat">H: <strong id="count-hihat">0</strong></span>
+            <span class="counter counter-snare">S: <strong id="count-snare">0</strong></span>
+            <span class="counter counter-kick">K: <strong id="count-kick">0</strong></span>
+          </div>
+          <button id="reset-counts-btn" type="button" class="btn btn-sm btn-ghost">Reset</button>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

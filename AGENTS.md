@@ -1,0 +1,23 @@
+# AGENTS.md — YOKO
+
+## Architecture
+
+- `src/core/`: Pure, DOM-free TypeScript tracking and hit-detection engine (RGB-to-HSV conversion, RLE blob detection, stick/foot track association, downward-velocity hit detection, and dataset recording schema). Keep `src/core/` free of `window`, `document`, `localStorage`, `navigator`, and `HTML*` types so it stays portable to native wrappers.
+- `src/app/`: Browser camera, cover-cropped `160x120` frame scanner, canvas overlay renderer, pointer zone editor, `localStorage` persistence, HUD controller, and `MediaRecorder` dataset exporter.
+- `src/main.ts`: App bootstrap and frame/render loops.
+
+## Commands
+
+- `npm run dev` — Start local Vite dev server.
+- `npm run check` — Run `npm run typecheck && npm test && npm run build`.
+- `npm test` — Run Vitest unit tests and performance benchmark.
+- `npm run build` — Build static assets into `dist/`.
+
+## Coordinate Contract
+
+- Both the `<video>` element (`object-fit: cover; transform: scaleX(-1)`) and the offscreen `160x120` scan canvas apply the same cover-crop and horizontal mirror.
+- All tracking coordinates, hit zones, and exported centroids/hits use normalized `[0, 1]` stage coordinates in that mirrored portrait space (`x: 0` left, `x: 1` right, `y: 0` top, `y: 1` bottom).
+
+## Repository Hygiene
+
+- Public MIT-licensed repository: keep code, documentation, and technical decisions only. Never commit secrets, tokens, `.env*` files, or private local paths.
