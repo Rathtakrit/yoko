@@ -10,9 +10,16 @@ import {
   type TrackerId,
   type ZoneId,
 } from './core';
-import { FrameScanner, startFrontCamera } from './app/camera';
+import {
+  computeCoverCropRect,
+  FrameScanner,
+  SCAN_HEIGHT,
+  SCAN_WIDTH,
+  startFrontCamera,
+} from './app/camera';
 import { HudController, queryHudElements, type UiMode } from './app/hud';
 import { OverlayRenderer, type PickReticle } from './app/overlayRenderer';
+import { DatasetRecorder } from './app/recorder';
 import { cloneDefaultZones, loadPersistedState, savePersistedState } from './app/storage';
 import { ZonesEditor } from './app/zonesEditor';
 
@@ -27,10 +34,14 @@ const blobTracker = new BlobTracker();
 const trackManager = new MarkerTrackManager();
 const hitDetector = new HitDetector();
 const overlay = new OverlayRenderer();
+const recorder = new DatasetRecorder();
 
 let state = loadPersistedState();
 let uiMode: UiMode = 'play';
+let activeStream: MediaStream | null = null;
 let latestScanImage: ImageData | null = null;
+let isStoppingRecording = false;
+
 let latestMarkers: Record<TrackerId, TrackedMarker> = {
   'stick-0': {
     id: 'stick-0',
@@ -116,6 +127,7 @@ resizeCanvas();
 
 hud.syncCalibrationSwatches(state.calibration);
 hud.syncMode(uiMode, state.calibration);
+hud.setRecorderAvailable(false);
 
 els.pickStickBtn.addEventListener('click', () => {
   setMode(uiMode === 'pick-stick' ? 'play' : 'pick-stick');
@@ -136,6 +148,10 @@ els.modeDoneBtn.addEventListener('click', () => {
 els.resetCountsBtn.addEventListener('click', () => {
   hud.resetCounts();
   hitDetector.reset();
+});
+
+els.dismissToastBtn.addEventListener('click', () => {
+  hud.hideRecordingToast();
 });
 
 els.modeSecondaryBtn.addEventListener('click', () => {
@@ -163,6 +179,53 @@ els.toleranceSlider.addEventListener('input', () => {
   state.calibration[role] = withHueTolerance(current, tol);
   els.toleranceValue.textContent = `${state.calibration[role]!.hueTolerance}°`;
   persist();
+});
+
+els.recBtn.addEventListener('click', () => {
+  if (!activeStream || !DatasetRecorder.isSupported() || isStoppingRecording) return;
+
+  if (!recorder.isRecording) {
+    hud.hideRecordingToast();
+    const rect = stage.getBoundingClientRect();
+    const crop = computeCoverCropRect(
+      video.videoWidth,
+      video.videoHeight,
+      rect.width,
+      rect.height,
+    );
+    recorder.start(
+      activeStream,
+      {
+        createdAtIso: new Date().toISOString(),
+        scanResolution: { width: SCAN_WIDTH, height: SCAN_HEIGHT },
+        videoResolution: { width: video.videoWidth, height: video.videoHeight },
+        stageSize: { width: Math.round(rect.width), height: Math.round(rect.height) },
+        crop,
+      },
+      state.calibration,
+      state.zones,
+    );
+    hud.setRecordingState(true, 0);
+    return;
+  }
+
+  isStoppingRecording = true;
+  void recorder
+    .stop()
+    .then((completed) => {
+      hud.setRecordingState(false);
+      const sec = (completed.durationMs / 1000).toFixed(1);
+      hud.showRecordingReadyToast({
+        summary: `Saved ${sec}s · ${completed.frameCount} frames · ${completed.hitCount} hits`,
+        videoUrl: completed.videoUrl,
+        videoFilename: completed.videoFilename,
+        jsonUrl: completed.jsonUrl,
+        jsonFilename: completed.jsonFilename,
+      });
+    })
+    .finally(() => {
+      isStoppingRecording = false;
+    });
 });
 
 overlayCanvas.addEventListener('pointerdown', (ev: PointerEvent) => {
@@ -216,16 +279,19 @@ function processVideoFrame(nowMs: number): void {
   );
   latestMarkers = trackManager.update(detection, nowMs);
 
-  // Skip hit firing while dragging zones so editing doesn't pollute hit counts
-  if (uiMode !== 'zones') {
-    const hits = hitDetector.process(latestMarkers, state.zones, nowMs);
-    for (const hit of hits) {
-      zoneFlashMs[hit.zone] = hit.timestampMs;
-      hud.registerHit(hit);
-    }
+  const hits =
+    uiMode !== 'zones'
+      ? hitDetector.process(latestMarkers, state.zones, nowMs)
+      : [];
+
+  for (const hit of hits) {
+    zoneFlashMs[hit.zone] = hit.timestampMs;
+    hud.registerHit(hit);
+    recorder.recordHit(hit);
   }
 
   const elapsed = performance.now() - start;
+  recorder.recordFrame(nowMs, elapsed, latestMarkers);
   hud.recordFramePerf(nowMs, elapsed);
 }
 
@@ -255,6 +321,10 @@ function startLoops(): void {
       processVideoFrame(now);
     }
 
+    if (recorder.isRecording) {
+      hud.setRecordingState(true, recorder.elapsedMs(now));
+    }
+
     hud.tickBannerFade(now);
 
     overlay.render(overlayCanvas, {
@@ -275,10 +345,14 @@ function startLoops(): void {
 async function initCamera(): Promise<void> {
   const result = await startFrontCamera(video);
   if (!result.ok) {
+    activeStream = null;
+    hud.setRecorderAvailable(false);
     hud.showCameraError(result.title, result.message);
     return;
   }
+  activeStream = result.stream;
   hud.markCameraStarted(performance.now());
+  hud.setRecorderAvailable(DatasetRecorder.isSupported());
   startLoops();
 }
 
