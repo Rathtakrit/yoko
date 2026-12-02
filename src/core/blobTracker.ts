@@ -1,5 +1,5 @@
 import { hueDistance } from './hsv';
-import type { BlobDetectionResult, CalibrationConfig, ColorRange, DetectedBlob } from './types';
+import type { BlobDetectionResult, CalibrationConfig, DetectedBlob } from './types';
 
 export interface BlobDetectionOptions {
   minStickPixels?: number;
@@ -35,6 +35,10 @@ export class BlobTracker {
   private compMaxX = new Int32Array(0);
   private compMinY = new Int32Array(0);
   private compMaxY = new Int32Array(0);
+
+  getMask(): Uint8Array {
+    return this.mask;
+  }
 
   private ensureCapacity(width: number, height: number): void {
     const pixelCount = width * height;
@@ -216,6 +220,7 @@ export class BlobTracker {
     const footRange = calibration.foot;
 
     if ((!stickRange && !footRange) || width <= 0 || height <= 0) {
+      if (this.mask.length > 0) this.mask.fill(0);
       return { sticks: [], foot: null, durationMs: getNowMs() - startMs };
     }
 
@@ -233,15 +238,11 @@ export class BlobTracker {
     );
 
     const stickMinV = stickRange ? stickRange.minValue * 255 : 256;
-    const stickMaxV =
-      stickRange?.maxValue !== undefined ? stickRange.maxValue * 255 : 255;
     const stickMinS = stickRange ? stickRange.minSaturation : 2;
     const stickHue = stickRange ? stickRange.hueCenter : 0;
     const stickTol = stickRange ? stickRange.hueTolerance : 0;
 
     const footMinV = footRange ? footRange.minValue * 255 : 256;
-    const footMaxV =
-      footRange?.maxValue !== undefined ? footRange.maxValue * 255 : 255;
     const footMinS = footRange ? footRange.minSaturation : 2;
     const footHue = footRange ? footRange.hueCenter : 0;
     const footTol = footRange ? footRange.hueTolerance : 0;
@@ -279,23 +280,13 @@ export class BlobTracker {
       }
 
       let stickDist = 999;
-      if (
-        stickRange &&
-        max >= stickMinV &&
-        max <= stickMaxV &&
-        s >= stickMinS
-      ) {
+      if (stickRange && max >= stickMinV && s >= stickMinS) {
         const d = hueDistance(h, stickHue);
         if (d <= stickTol) stickDist = d;
       }
 
       let footDist = 999;
-      if (
-        footRange &&
-        max >= footMinV &&
-        max <= footMaxV &&
-        s >= footMinS
-      ) {
+      if (footRange && max >= footMinV && s >= footMinS) {
         const d = hueDistance(h, footHue);
         if (d <= footTol) footDist = d;
       }
@@ -337,26 +328,4 @@ export class BlobTracker {
       durationMs: getNowMs() - startMs,
     };
   }
-}
-
-export function matchSingleRange(
-  r: number,
-  g: number,
-  b: number,
-  range: ColorRange,
-): boolean {
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const v = max / 255;
-  if (v < range.minValue) return false;
-  if (range.maxValue !== undefined && v > range.maxValue) return false;
-  const delta = max - min;
-  if (max === 0 || delta === 0) return range.minSaturation <= 0;
-  if (delta / max < range.minSaturation) return false;
-  let h = 0;
-  if (max === r) h = 60 * (((g - b) / delta) % 6);
-  else if (max === g) h = 60 * ((b - r) / delta + 2);
-  else h = 60 * ((r - g) / delta + 4);
-  if (h < 0) h += 360;
-  return hueDistance(h, range.hueCenter) <= range.hueTolerance;
 }

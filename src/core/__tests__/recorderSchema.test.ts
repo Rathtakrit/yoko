@@ -35,6 +35,7 @@ describe('recorderSchema', () => {
     builder.start(
       1000,
       {
+        buildVersion: 'v0.2.0 (abc1234)',
         createdAtIso: '2026-12-02T06:45:09.000Z',
         scanResolution: { width: 160, height: 120 },
         videoResolution: { width: 720, height: 1280 },
@@ -43,6 +44,7 @@ describe('recorderSchema', () => {
       },
       { stick: null, foot: null },
       DEFAULT_ZONES,
+      { mode: 'stomp', sensitivity: 6 },
     );
 
     builder.addFrame(1016.5, 0.55, {
@@ -98,6 +100,8 @@ describe('recorderSchema', () => {
     });
 
     const exported = builder.finish(2000, 'video/mp4', 'yoko-20261202-134509.mp4');
+    expect(exported.metadata.buildVersion).toBe('v0.2.0 (abc1234)');
+    expect(exported.kick).toEqual({ mode: 'stomp', sensitivity: 6 });
     expect(exported.metadata.durationMs).toBe(1000);
     expect(exported.metadata.frameCount).toBe(1);
     expect(exported.metadata.hitCount).toBe(1);

@@ -1,9 +1,15 @@
-import type { BlobDetectionResult, ColorRole, DetectedBlob, TrackedMarker, TrackerId } from './types';
+import type {
+  BlobDetectionResult,
+  ColorRole,
+  ColorTrackerId,
+  DetectedBlob,
+  TrackedMarker,
+} from './types';
 
 const MAX_JUMP_DISTANCE = 0.45;
 const MAX_JUMP_DIST_SQ = MAX_JUMP_DISTANCE * MAX_JUMP_DISTANCE;
 
-function createEmptyMarker(id: TrackerId, role: ColorRole): TrackedMarker {
+function createEmptyMarker(id: ColorTrackerId, role: ColorRole): TrackedMarker {
   return {
     id,
     role,
@@ -16,6 +22,14 @@ function createEmptyMarker(id: TrackerId, role: ColorRole): TrackedMarker {
     vy: 0,
     area: 0,
     lastSeenMs: null,
+  };
+}
+
+export function createInitialMarkers(): Record<ColorTrackerId, TrackedMarker> {
+  return {
+    'stick-0': createEmptyMarker('stick-0', 'stick'),
+    'stick-1': createEmptyMarker('stick-1', 'stick'),
+    foot: createEmptyMarker('foot', 'foot'),
   };
 }
 
@@ -68,25 +82,17 @@ function markLost(prev: TrackedMarker): TrackedMarker {
 }
 
 export class MarkerTrackManager {
-  private tracks: Record<TrackerId, TrackedMarker> = {
-    'stick-0': createEmptyMarker('stick-0', 'stick'),
-    'stick-1': createEmptyMarker('stick-1', 'stick'),
-    foot: createEmptyMarker('foot', 'foot'),
-  };
+  private tracks: Record<ColorTrackerId, TrackedMarker> = createInitialMarkers();
 
   reset(): void {
-    this.tracks = {
-      'stick-0': createEmptyMarker('stick-0', 'stick'),
-      'stick-1': createEmptyMarker('stick-1', 'stick'),
-      foot: createEmptyMarker('foot', 'foot'),
-    };
+    this.tracks = createInitialMarkers();
   }
 
   update(
     detection: BlobDetectionResult,
     nowMs: number,
     maxGapMs = 120,
-  ): Record<TrackerId, TrackedMarker> {
+  ): Record<ColorTrackerId, TrackedMarker> {
     const s0 = this.tracks['stick-0'];
     const s1 = this.tracks['stick-1'];
     const blobs = detection.sticks;

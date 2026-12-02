@@ -3,11 +3,12 @@ import {
   RecordingSessionBuilder,
   selectRecorderMimeType,
   type CalibrationConfig,
+  type ColorTrackerId,
   type HitEvent,
   type HitZone,
+  type KickConfig,
   type RecordingMetadataInit,
   type TrackedMarker,
-  type TrackerId,
   type ZoneId,
 } from '../core';
 
@@ -74,6 +75,7 @@ export class DatasetRecorder {
     metaInit: RecordingMetadataInit,
     calibration: CalibrationConfig,
     zones: Record<ZoneId, HitZone>,
+    kick: KickConfig,
   ): void {
     if (!DatasetRecorder.isSupported()) {
       throw new Error('MediaRecorder is not supported in this browser');
@@ -98,7 +100,7 @@ export class DatasetRecorder {
       ? new MediaRecorder(stream, { mimeType: picked.mimeType })
       : new MediaRecorder(stream);
 
-    this.builder.start(this.startedAtMs, metaInit, calibration, zones);
+    this.builder.start(this.startedAtMs, metaInit, calibration, zones, kick);
 
     recorder.ondataavailable = (ev: BlobEvent) => {
       if (ev.data && ev.data.size > 0) {
@@ -120,7 +122,7 @@ export class DatasetRecorder {
   recordFrame(
     nowMs: number,
     processMs: number,
-    markers: Record<TrackerId, TrackedMarker>,
+    markers: Record<ColorTrackerId, TrackedMarker>,
   ): void {
     if (!this.isRecording) return;
     this.builder.addFrame(nowMs, processMs, markers);

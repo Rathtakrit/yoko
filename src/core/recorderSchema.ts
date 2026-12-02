@@ -1,10 +1,13 @@
-import type {
-  CalibrationConfig,
-  HitEvent,
-  HitZone,
-  TrackedMarker,
-  TrackerId,
-  ZoneId,
+import {
+  DEFAULT_KICK_CONFIG,
+  type CalibrationConfig,
+  type ColorTrackerId,
+  type HitEvent,
+  type HitZone,
+  type KickConfig,
+  type TrackedMarker,
+  type TrackerId,
+  type ZoneId,
 } from './types';
 
 export interface RecordingCropRect {
@@ -53,6 +56,7 @@ export interface RecordedHit {
 
 export interface RecordingMetadata {
   version: 1;
+  buildVersion: string;
   createdAtIso: string;
   videoFilename: string;
   mimeType: string;
@@ -70,12 +74,14 @@ export interface RecordingMetadata {
 export interface RecordingExport {
   metadata: RecordingMetadata;
   calibration: CalibrationConfig;
+  kick: KickConfig;
   zones: Record<ZoneId, HitZone>;
   frames: RecordedFrame[];
   hits: RecordedHit[];
 }
 
 export interface RecordingMetadataInit {
+  buildVersion?: string;
   createdAtIso: string;
   scanResolution: { width: number; height: number };
   videoResolution: { width: number; height: number };
@@ -156,6 +162,7 @@ export class RecordingSessionBuilder {
   private startNowMs = 0;
   private metaInit: RecordingMetadataInit | null = null;
   private calibration: CalibrationConfig = { stick: null, foot: null };
+  private kick: KickConfig = { ...DEFAULT_KICK_CONFIG };
   private zones: Record<ZoneId, HitZone> | null = null;
   private frames: RecordedFrame[] = [];
   private hits: RecordedHit[] = [];
@@ -165,6 +172,7 @@ export class RecordingSessionBuilder {
     metaInit: RecordingMetadataInit,
     calibration: CalibrationConfig,
     zones: Record<ZoneId, HitZone>,
+    kick: KickConfig = DEFAULT_KICK_CONFIG,
   ): void {
     this.startNowMs = startNowMs;
     this.metaInit = {
@@ -175,6 +183,7 @@ export class RecordingSessionBuilder {
       crop: { ...metaInit.crop },
     };
     this.calibration = cloneCalibration(calibration);
+    this.kick = { ...kick };
     this.zones = cloneZones(zones);
     this.frames = [];
     this.hits = [];
@@ -187,7 +196,7 @@ export class RecordingSessionBuilder {
   addFrame(
     nowMs: number,
     processMs: number,
-    markers: Record<TrackerId, TrackedMarker>,
+    markers: Record<ColorTrackerId, TrackedMarker>,
   ): void {
     if (!this.metaInit) return;
     const tMs = Math.max(0, round2(nowMs - this.startNowMs));
@@ -262,6 +271,7 @@ export class RecordingSessionBuilder {
     return {
       metadata: {
         version: 1,
+        buildVersion: this.metaInit.buildVersion ?? 'dev',
         createdAtIso: this.metaInit.createdAtIso,
         videoFilename,
         mimeType,
@@ -276,6 +286,7 @@ export class RecordingSessionBuilder {
         avgFps,
       },
       calibration: this.calibration,
+      kick: this.kick,
       zones: this.zones,
       frames: this.frames,
       hits: this.hits,

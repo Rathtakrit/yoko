@@ -1,12 +1,16 @@
 import {
   DEFAULT_DETECTOR_CONFIG,
+  type ColorTrackerId,
   type DetectorConfig,
   type HitEvent,
   type HitZone,
   type TrackedMarker,
-  type TrackerId,
   type ZoneId,
 } from './types';
+
+export interface HitProcessOptions {
+  enableColorKick?: boolean;
+}
 
 export function pointInZone(x: number, y: number, zone: HitZone): boolean {
   return (
@@ -64,13 +68,13 @@ export function segmentIntersectsZone(
   return tMin <= tMax;
 }
 
-const TRACKER_ZONES: Record<TrackerId, readonly ZoneId[]> = {
+const TRACKER_ZONES: Record<ColorTrackerId, readonly ZoneId[]> = {
   'stick-0': ['hihat', 'snare'],
   'stick-1': ['hihat', 'snare'],
   foot: ['kick'],
 };
 
-const TRACKER_ORDER: readonly TrackerId[] = ['stick-0', 'stick-1', 'foot'];
+const TRACKER_ORDER: readonly ColorTrackerId[] = ['stick-0', 'stick-1', 'foot'];
 
 export class HitDetector {
   private readonly config: DetectorConfig;
@@ -96,18 +100,22 @@ export class HitDetector {
     this.nextHitId = 1;
   }
 
-  private pairKey(trackerId: TrackerId, zoneId: ZoneId): string {
+  private pairKey(trackerId: ColorTrackerId, zoneId: ZoneId): string {
     return `${trackerId}:${zoneId}`;
   }
 
   process(
-    markers: Record<TrackerId, TrackedMarker>,
+    markers: Record<ColorTrackerId, TrackedMarker>,
     zones: Record<ZoneId, HitZone>,
     nowMs: number,
+    options: HitProcessOptions = {},
   ): HitEvent[] {
     const hits: HitEvent[] = [];
+    const enableColorKick = options.enableColorKick ?? true;
 
     for (const trackerId of TRACKER_ORDER) {
+      if (trackerId === 'foot' && !enableColorKick) continue;
+
       const marker = markers[trackerId];
       const allowedZones = TRACKER_ZONES[trackerId];
       const isKick = trackerId === 'foot';

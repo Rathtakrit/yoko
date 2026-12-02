@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ZONES } from '../../core';
+import { DEFAULT_KICK_CONFIG, DEFAULT_ZONES } from '../../core';
 import {
   cloneDefaultZones,
   loadPersistedState,
@@ -23,7 +23,7 @@ function createMemoryStorage(): StorageLike {
 }
 
 describe('app storage', () => {
-  it('round-trips calibration and custom zones cleanly', () => {
+  it('round-trips calibration, kick settings, sound flag, and custom zones cleanly', () => {
     const store = createMemoryStorage();
     const state: PersistedState = {
       version: 1,
@@ -47,6 +47,8 @@ describe('app storage', () => {
         ...cloneDefaultZones(),
         kick: { id: 'kick', label: 'KICK', x: 0.2, y: 0.65, width: 0.6, height: 0.25 },
       },
+      kick: { mode: 'shake', sensitivity: 8 },
+      soundEnabled: false,
     };
 
     savePersistedState(state, store);
@@ -60,6 +62,8 @@ describe('app storage', () => {
       version: 1,
       calibration: { stick: null, foot: null },
       zones: DEFAULT_ZONES,
+      kick: DEFAULT_KICK_CONFIG,
+      soundEnabled: true,
     });
 
     store.setItem(
@@ -69,6 +73,7 @@ describe('app storage', () => {
         zones: {
           hihat: { x: 0.95, y: 0.95, width: 0.5, height: 0.5 },
         },
+        kick: { mode: 'invalid-mode', sensitivity: 99 },
       }),
     );
 
@@ -78,5 +83,7 @@ describe('app storage', () => {
     expect(recovered.zones.hihat.x).toBeCloseTo(0.5, 4);
     expect(recovered.zones.hihat.y).toBeCloseTo(0.5, 4);
     expect(recovered.zones.snare).toEqual(DEFAULT_ZONES.snare);
+    expect(recovered.kick).toEqual({ mode: 'stomp', sensitivity: 10 });
+    expect(recovered.soundEnabled).toBe(true);
   });
 });

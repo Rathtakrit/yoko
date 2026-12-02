@@ -1,15 +1,19 @@
 import './style.css';
 import {
   BlobTracker,
+  createInitialMarkers,
   HitDetector,
+  KickMotionDetector,
   MarkerTrackManager,
   sampleColorRangeFromPatch,
   withHueTolerance,
   type ColorRole,
-  type TrackedMarker,
-  type TrackerId,
+  type HitEvent,
+  type KickMode,
   type ZoneId,
 } from './core';
+import { DrumAudioEngine } from './app/audio';
+import { BUILD_INFO, logBuildVersion } from './app/buildInfo';
 import {
   computeCoverCropRect,
   FrameScanner,
@@ -27,62 +31,27 @@ const video = document.getElementById('camera-video') as HTMLVideoElement;
 const stage = document.getElementById('stage') as HTMLElement;
 const overlayCanvas = document.getElementById('overlay-canvas') as HTMLCanvasElement;
 
+logBuildVersion();
+
 const els = queryHudElements();
 const hud = new HudController(els);
 const scanner = new FrameScanner();
 const blobTracker = new BlobTracker();
 const trackManager = new MarkerTrackManager();
 const hitDetector = new HitDetector();
+const kickMotion = new KickMotionDetector();
 const overlay = new OverlayRenderer();
 const recorder = new DatasetRecorder();
 
 let state = loadPersistedState();
+const audio = new DrumAudioEngine(state.soundEnabled);
+
 let uiMode: UiMode = 'play';
 let activeStream: MediaStream | null = null;
 let latestScanImage: ImageData | null = null;
 let isStoppingRecording = false;
-
-let latestMarkers: Record<TrackerId, TrackedMarker> = {
-  'stick-0': {
-    id: 'stick-0',
-    role: 'stick',
-    visible: false,
-    x: 0,
-    y: 0,
-    prevX: null,
-    prevY: null,
-    vx: 0,
-    vy: 0,
-    area: 0,
-    lastSeenMs: null,
-  },
-  'stick-1': {
-    id: 'stick-1',
-    role: 'stick',
-    visible: false,
-    x: 0,
-    y: 0,
-    prevX: null,
-    prevY: null,
-    vx: 0,
-    vy: 0,
-    area: 0,
-    lastSeenMs: null,
-  },
-  foot: {
-    id: 'foot',
-    role: 'foot',
-    visible: false,
-    x: 0,
-    y: 0,
-    prevX: null,
-    prevY: null,
-    vx: 0,
-    vy: 0,
-    area: 0,
-    lastSeenMs: null,
-  },
-};
+let latestMarkers = createInitialMarkers();
+let latestKickMotionLevel = 0;
 
 const zoneFlashMs: Record<ZoneId, number> = {
   hihat: -Infinity,
@@ -106,6 +75,7 @@ const zonesEditor = new ZonesEditor(overlayCanvas, {
   },
   onCommit: (zones) => {
     state.zones = zones;
+    kickMotion.reset();
     persist();
   },
 });
@@ -113,7 +83,7 @@ const zonesEditor = new ZonesEditor(overlayCanvas, {
 function setMode(next: UiMode): void {
   uiMode = next;
   zonesEditor.setEnabled(next === 'zones');
-  hud.syncMode(uiMode, state.calibration);
+  hud.syncMode(uiMode, state.calibration, state.kick);
 }
 
 function resizeCanvas(): void {
@@ -125,16 +95,33 @@ const resizeObserver = new ResizeObserver(resizeCanvas);
 resizeObserver.observe(stage);
 resizeCanvas();
 
-hud.syncCalibrationSwatches(state.calibration);
-hud.syncMode(uiMode, state.calibration);
+hud.setBuildVersion(BUILD_INFO.shortLabel, `${BUILD_INFO.label} · ${BUILD_INFO.builtAt}`);
+hud.syncSoundEnabled(state.soundEnabled);
+hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
+hud.syncMode(uiMode, state.calibration, state.kick);
 hud.setRecorderAvailable(false);
+
+const unlockAudioOnce = () => {
+  if (state.soundEnabled) {
+    audio.unlock();
+  }
+};
+window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
+window.addEventListener('keydown', unlockAudioOnce, { once: true });
+
+els.soundBtn.addEventListener('click', () => {
+  state.soundEnabled = !state.soundEnabled;
+  audio.setEnabled(state.soundEnabled);
+  hud.syncSoundEnabled(state.soundEnabled);
+  persist();
+});
 
 els.pickStickBtn.addEventListener('click', () => {
   setMode(uiMode === 'pick-stick' ? 'play' : 'pick-stick');
 });
 
-els.pickFootBtn.addEventListener('click', () => {
-  setMode(uiMode === 'pick-foot' ? 'play' : 'pick-foot');
+els.kickBtn.addEventListener('click', () => {
+  setMode(uiMode === 'kick' ? 'play' : 'kick');
 });
 
 els.zonesBtn.addEventListener('click', () => {
@@ -148,31 +135,59 @@ els.modeDoneBtn.addEventListener('click', () => {
 els.resetCountsBtn.addEventListener('click', () => {
   hud.resetCounts();
   hitDetector.reset();
+  kickMotion.reset();
 });
 
 els.dismissToastBtn.addEventListener('click', () => {
   hud.hideRecordingToast();
 });
 
+for (const btn of els.kickModeButtons) {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.kickMode as KickMode | undefined;
+    if (!mode || state.kick.mode === mode) return;
+    state.kick = { ...state.kick, mode };
+    kickMotion.reset();
+    latestKickMotionLevel = 0;
+    persist();
+    hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
+    hud.syncMode(uiMode, state.calibration, state.kick);
+  });
+}
+
+els.sensitivitySlider.addEventListener('input', () => {
+  const sensitivity = Math.round(Number(els.sensitivitySlider.value));
+  state.kick = { ...state.kick, sensitivity };
+  els.sensitivityValue.textContent = String(sensitivity);
+  persist();
+});
+
 els.modeSecondaryBtn.addEventListener('click', () => {
-  if (uiMode === 'pick-stick' || uiMode === 'pick-foot') {
+  if (uiMode === 'pick-stick' || (uiMode === 'kick' && state.kick.mode === 'color')) {
     const role: ColorRole = uiMode === 'pick-stick' ? 'stick' : 'foot';
     state.calibration[role] = null;
     persist();
-    hud.syncCalibrationSwatches(state.calibration);
-    hud.syncMode(uiMode, state.calibration);
+    hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
+    hud.syncMode(uiMode, state.calibration, state.kick);
     return;
   }
 
   if (uiMode === 'zones') {
     state.zones = cloneDefaultZones();
+    kickMotion.reset();
     persist();
   }
 });
 
 els.toleranceSlider.addEventListener('input', () => {
-  if (uiMode !== 'pick-stick' && uiMode !== 'pick-foot') return;
-  const role: ColorRole = uiMode === 'pick-stick' ? 'stick' : 'foot';
+  const role: ColorRole | null =
+    uiMode === 'pick-stick'
+      ? 'stick'
+      : uiMode === 'kick' && state.kick.mode === 'color'
+        ? 'foot'
+        : null;
+  if (!role) return;
+
   const current = state.calibration[role];
   if (!current) return;
   const tol = Number(els.toleranceSlider.value);
@@ -196,6 +211,7 @@ els.recBtn.addEventListener('click', () => {
     recorder.start(
       activeStream,
       {
+        buildVersion: BUILD_INFO.label,
         createdAtIso: new Date().toISOString(),
         scanResolution: { width: SCAN_WIDTH, height: SCAN_HEIGHT },
         videoResolution: { width: video.videoWidth, height: video.videoHeight },
@@ -204,6 +220,7 @@ els.recBtn.addEventListener('click', () => {
       },
       state.calibration,
       state.zones,
+      state.kick,
     );
     hud.setRecordingState(true, 0);
     return;
@@ -229,15 +246,19 @@ els.recBtn.addEventListener('click', () => {
 });
 
 overlayCanvas.addEventListener('pointerdown', (ev: PointerEvent) => {
-  if (uiMode !== 'pick-stick' && uiMode !== 'pick-foot') return;
-  if (!latestScanImage) return;
+  const role: ColorRole | null =
+    uiMode === 'pick-stick'
+      ? 'stick'
+      : uiMode === 'kick' && state.kick.mode === 'color'
+        ? 'foot'
+        : null;
+  if (!role || !latestScanImage) return;
 
   const rect = overlayCanvas.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
   const nx = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
   const ny = Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height));
-  const role: ColorRole = uiMode === 'pick-stick' ? 'stick' : 'foot';
   const existingTol = state.calibration[role]?.hueTolerance ?? 18;
 
   const range = sampleColorRangeFromPatch(
@@ -259,9 +280,22 @@ overlayCanvas.addEventListener('pointerdown', (ev: PointerEvent) => {
   };
 
   persist();
-  hud.syncCalibrationSwatches(state.calibration);
-  hud.syncMode(uiMode, state.calibration);
+  hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
+  hud.syncMode(uiMode, state.calibration, state.kick);
 });
+
+function handleHits(hits: HitEvent[]): void {
+  for (const hit of hits) {
+    zoneFlashMs[hit.zone] = hit.timestampMs;
+    hud.registerHit(hit);
+    const intensity =
+      hit.tracker === 'kick-motion'
+        ? 0.88
+        : Math.min(1, Math.max(0.2, Math.abs(hit.vy) / 2.8));
+    audio.play(hit.zone, intensity);
+    recorder.recordHit(hit);
+  }
+}
 
 function processVideoFrame(nowMs: number): void {
   const start = performance.now();
@@ -271,6 +305,7 @@ function processVideoFrame(nowMs: number): void {
 
   lastProcessedMs = nowMs;
   latestScanImage = captured.imageData;
+
   const detection = blobTracker.detect(
     captured.imageData.data,
     captured.imageData.width,
@@ -279,16 +314,33 @@ function processVideoFrame(nowMs: number): void {
   );
   latestMarkers = trackManager.update(detection, nowMs);
 
-  const hits =
+  const hits: HitEvent[] =
     uiMode !== 'zones'
-      ? hitDetector.process(latestMarkers, state.zones, nowMs)
+      ? hitDetector.process(latestMarkers, state.zones, nowMs, {
+          enableColorKick: state.kick.mode === 'color',
+        })
       : [];
 
-  for (const hit of hits) {
-    zoneFlashMs[hit.zone] = hit.timestampMs;
-    hud.registerHit(hit);
-    recorder.recordHit(hit);
+  if (uiMode !== 'zones' && state.kick.mode !== 'color') {
+    const stickMask = state.calibration.stick ? blobTracker.getMask() : null;
+    const motionSample = kickMotion.process(
+      captured.imageData.data,
+      captured.imageData.width,
+      captured.imageData.height,
+      state.zones.kick,
+      state.kick,
+      nowMs,
+      stickMask,
+    );
+    latestKickMotionLevel = motionSample.level;
+    if (motionSample.hit) {
+      hits.push(motionSample.hit);
+    }
+  } else {
+    latestKickMotionLevel = 0;
   }
+
+  handleHits(hits);
 
   const elapsed = performance.now() - start;
   recorder.recordFrame(nowMs, elapsed, latestMarkers);
@@ -332,6 +384,8 @@ function startLoops(): void {
       zoneFlashMs,
       markers: latestMarkers,
       calibration: state.calibration,
+      kickMode: state.kick.mode,
+      kickMotionLevel: latestKickMotionLevel,
       editZones: uiMode === 'zones',
       activeEditZoneId: zonesEditor.activeZoneId,
       pickReticle,

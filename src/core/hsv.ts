@@ -60,9 +60,6 @@ export function matchesColorRange(r: number, g: number, b: number, range: ColorR
   if (v < range.minValue) {
     return false;
   }
-  if (range.maxValue !== undefined && v > range.maxValue) {
-    return false;
-  }
 
   const delta = max - min;
   if (max === 0 || delta === 0) {

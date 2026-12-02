@@ -1,17 +1,17 @@
-# AGENTS.md — YOKO
+# AGENTS.md
 
 ## Architecture
 
-- `src/core/`: Pure, DOM-free TypeScript tracking and hit-detection engine (RGB-to-HSV conversion, RLE blob detection, stick/foot track association, downward-velocity hit detection, and dataset recording schema). Keep `src/core/` free of `window`, `document`, `localStorage`, `navigator`, and `HTML*` types so it stays portable to native wrappers.
-- `src/app/`: Browser camera, cover-cropped `160x120` frame scanner, canvas overlay renderer, pointer zone editor, `localStorage` persistence, HUD controller, and `MediaRecorder` dataset exporter.
+- `src/core/`: Pure, DOM-free TypeScript tracking and hit-detection code (RGB to HSV conversion, RLE blob detection, stick/foot track association, stick/foot velocity hit detection, tape-free `KickMotionDetector`, and dataset recording schema). Keep `src/core/` free of `window`, `document`, `localStorage`, `navigator`, and `HTML*` types so it stays portable to native wrappers.
+- `src/app/`: Browser camera, cover-cropped `160x120` frame scanner, Web Audio drum engine, build metadata, canvas overlay renderer, pointer zone editor, `localStorage` persistence, HUD controller, and `MediaRecorder` dataset exporter.
 - `src/main.ts`: App bootstrap and frame/render loops.
 
 ## Commands
 
-- `npm run dev` — Start local Vite dev server.
-- `npm run check` — Run `npm run typecheck && npm test && npm run build`.
-- `npm test` — Run Vitest unit tests and performance benchmark.
-- `npm run build` — Build static assets into `dist/`.
+- `npm run dev`: Start local Vite dev server.
+- `npm run check`: Run `npm run typecheck && npm test && npm run build`.
+- `npm test`: Run Vitest unit tests and performance benchmarks.
+- `npm run build`: Build static assets into `dist/`.
 
 ## Coordinate Contract
 

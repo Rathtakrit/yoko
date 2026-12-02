@@ -1,15 +1,21 @@
 import {
   hueDistance,
   type CalibrationConfig,
-  type ColorRole,
   type HitEvent,
+  type KickConfig,
+  type KickMode,
   type ZoneId,
 } from '../core';
 
-export type UiMode = 'play' | 'pick-stick' | 'pick-foot' | 'zones';
+export type UiMode = 'play' | 'pick-stick' | 'kick' | 'zones';
 
 export interface HudElements {
+  buildVersion: HTMLElement;
   perfHud: HTMLElement;
+  perfText: HTMLElement;
+  soundBtn: HTMLButtonElement;
+  soundIconOn: HTMLElement;
+  soundIconOff: HTMLElement;
   recBtn: HTMLButtonElement;
   recLabel: HTMLElement;
   hitBanner: HTMLElement;
@@ -18,13 +24,19 @@ export interface HudElements {
   modeToolbar: HTMLElement;
   modeTitle: HTMLElement;
   modeHint: HTMLElement;
+  kickModeRow: HTMLElement;
+  kickModeButtons: HTMLButtonElement[];
+  sensitivityRow: HTMLElement;
+  sensitivitySlider: HTMLInputElement;
+  sensitivityValue: HTMLElement;
   toleranceRow: HTMLElement;
   toleranceSlider: HTMLInputElement;
   toleranceValue: HTMLElement;
   modeSecondaryBtn: HTMLButtonElement;
   modeDoneBtn: HTMLButtonElement;
   pickStickBtn: HTMLButtonElement;
-  pickFootBtn: HTMLButtonElement;
+  kickBtn: HTMLButtonElement;
+  kickBtnLabel: HTMLElement;
   zonesBtn: HTMLButtonElement;
   stickSwatch: HTMLElement;
   footSwatch: HTMLElement;
@@ -49,6 +61,12 @@ const ZONE_LABELS: Record<ZoneId, string> = {
   kick: 'KICK',
 };
 
+const KICK_MODE_NAMES: Record<KickMode, string> = {
+  stomp: 'Stomp',
+  shake: 'Shake',
+  color: 'Color',
+};
+
 const BANNER_HIDE_AFTER_MS = 2200;
 
 export function queryHudElements(): HudElements {
@@ -59,7 +77,12 @@ export function queryHudElements(): HudElements {
   };
 
   return {
+    buildVersion: byId('build-version'),
     perfHud: byId('perf-hud'),
+    perfText: byId('perf-text'),
+    soundBtn: byId('sound-btn'),
+    soundIconOn: byId('sound-icon-on'),
+    soundIconOff: byId('sound-icon-off'),
     recBtn: byId('rec-btn'),
     recLabel: byId('rec-label'),
     hitBanner: byId('hit-banner'),
@@ -68,13 +91,21 @@ export function queryHudElements(): HudElements {
     modeToolbar: byId('mode-toolbar'),
     modeTitle: byId('mode-title'),
     modeHint: byId('mode-hint'),
+    kickModeRow: byId('kick-mode-row'),
+    kickModeButtons: Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-kick-mode]'),
+    ),
+    sensitivityRow: byId('sensitivity-row'),
+    sensitivitySlider: byId('sensitivity-slider'),
+    sensitivityValue: byId('sensitivity-value'),
     toleranceRow: byId('tolerance-row'),
     toleranceSlider: byId('tolerance-slider'),
     toleranceValue: byId('tolerance-value'),
     modeSecondaryBtn: byId('mode-secondary-btn'),
     modeDoneBtn: byId('mode-done-btn'),
     pickStickBtn: byId('pick-stick-btn'),
-    pickFootBtn: byId('pick-foot-btn'),
+    kickBtn: byId('kick-btn'),
+    kickBtnLabel: byId('kick-btn-label'),
     zonesBtn: byId('zones-btn'),
     stickSwatch: byId('stick-swatch'),
     footSwatch: byId('foot-swatch'),
@@ -111,6 +142,18 @@ export class HudController {
 
   constructor(private readonly el: HudElements) {}
 
+  setBuildVersion(shortLabel: string, fullLabel: string): void {
+    this.el.buildVersion.textContent = shortLabel;
+    this.el.buildVersion.title = fullLabel;
+  }
+
+  syncSoundEnabled(enabled: boolean): void {
+    this.el.soundBtn.classList.toggle('is-on', enabled);
+    this.el.soundBtn.setAttribute('aria-pressed', String(enabled));
+    this.el.soundIconOn.classList.toggle('hidden', !enabled);
+    this.el.soundIconOff.classList.toggle('hidden', enabled);
+  }
+
   markCameraStarted(nowMs: number): void {
     this.cameraStartedAtMs = nowMs;
     this.frameTimestamps.length = 0;
@@ -132,7 +175,7 @@ export class HudController {
       this.smoothedProcessMs === 0 ? processMs : this.smoothedProcessMs * 0.8 + processMs * 0.2;
 
     const fps = this.frameTimestamps.length;
-    this.el.perfHud.textContent = `${fps} fps · ${this.smoothedProcessMs.toFixed(1)} ms`;
+    this.el.perfText.textContent = `${fps} fps · ${this.smoothedProcessMs.toFixed(1)} ms`;
 
     const lowFps =
       this.cameraStartedAtMs !== null &&
@@ -146,7 +189,7 @@ export class HudController {
     this.syncCounters();
 
     this.el.hitBannerZone.textContent = ZONE_LABELS[hit.zone];
-    this.el.hitBannerCount.textContent = `×${this.counts[hit.zone]}`;
+    this.el.hitBannerCount.textContent = `x${this.counts[hit.zone]}`;
     this.el.hitBanner.classList.remove('hidden', 'is-hihat', 'is-snare', 'is-kick');
     this.el.hitBanner.classList.add(`is-${hit.zone}`, 'is-pop');
     this.lastBannerAtMs = hit.timestampMs;
@@ -182,7 +225,7 @@ export class HudController {
     this.el.countKick.textContent = String(this.counts.kick);
   }
 
-  syncCalibrationSwatches(calibration: CalibrationConfig): void {
+  syncCalibrationSwatches(calibration: CalibrationConfig, kickMode: KickMode): void {
     const updateSwatch = (swatch: HTMLElement, color: string | null) => {
       if (color) {
         swatch.style.background = color;
@@ -194,11 +237,13 @@ export class HudController {
     };
     updateSwatch(this.el.stickSwatch, calibration.stick?.sampleHex ?? null);
     updateSwatch(this.el.footSwatch, calibration.foot?.sampleHex ?? null);
+    this.el.footSwatch.classList.toggle('hidden', kickMode !== 'color');
+    this.el.kickBtnLabel.textContent = `Kick · ${KICK_MODE_NAMES[kickMode]}`;
   }
 
-  syncMode(mode: UiMode, calibration: CalibrationConfig): void {
+  syncMode(mode: UiMode, calibration: CalibrationConfig, kick: KickConfig): void {
     this.el.pickStickBtn.classList.toggle('is-active', mode === 'pick-stick');
-    this.el.pickFootBtn.classList.toggle('is-active', mode === 'pick-foot');
+    this.el.kickBtn.classList.toggle('is-active', mode === 'kick');
     this.el.zonesBtn.classList.toggle('is-active', mode === 'zones');
 
     if (mode === 'play') {
@@ -208,46 +253,72 @@ export class HudController {
 
     this.el.modeToolbar.classList.remove('hidden');
     this.el.modeHint.classList.remove('is-warning');
+    this.el.kickModeRow.classList.add('hidden');
+    this.el.sensitivityRow.classList.add('hidden');
+    this.el.toleranceRow.classList.add('hidden');
+    this.el.modeSecondaryBtn.classList.add('hidden');
 
     if (mode === 'zones') {
-      this.el.modeTitle.textContent = 'Edit Hit Zones';
-      this.el.modeHint.textContent = 'Drag pad to move · drag corner to resize';
-      this.el.toleranceRow.classList.add('hidden');
+      this.el.modeTitle.textContent = 'Edit hit zones';
+      this.el.modeHint.textContent = 'Drag a pad to move it, or drag a corner to resize it.';
       this.el.modeSecondaryBtn.textContent = 'Reset Layout';
       this.el.modeSecondaryBtn.classList.remove('hidden');
       return;
     }
 
-    const role: ColorRole = mode === 'pick-stick' ? 'stick' : 'foot';
-    const range = calibration[role];
-    this.el.modeTitle.textContent =
-      role === 'stick' ? 'Pick Stick Color' : 'Pick Kick Foot Color';
+    if (mode === 'pick-stick') {
+      this.el.modeTitle.textContent = 'Pick stick tape';
+      this.el.modeHint.textContent = calibration.stick
+        ? 'Tap video to sample again, or adjust tolerance.'
+        : 'Tap your colored tape in the video feed.';
 
-    const colorsTooClose =
-      calibration.stick !== null &&
-      calibration.foot !== null &&
-      hueDistance(calibration.stick.hueCenter, calibration.foot.hueCenter) < 20;
-
-    if (colorsTooClose) {
-      this.el.modeHint.textContent =
-        'Stick & foot colors are close — distinct tape colors track best';
-      this.el.modeHint.classList.add('is-warning');
-    } else {
-      this.el.modeHint.textContent = range
-        ? 'Tap video to re-sample or tune tolerance'
-        : 'Tap your colored tape in the video feed';
+      if (calibration.stick) {
+        this.el.toleranceRow.classList.remove('hidden');
+        this.el.toleranceSlider.value = String(calibration.stick.hueTolerance);
+        this.el.toleranceValue.textContent = `${calibration.stick.hueTolerance}°`;
+        this.el.modeSecondaryBtn.textContent = 'Clear';
+        this.el.modeSecondaryBtn.classList.remove('hidden');
+      }
+      return;
     }
 
-    if (range) {
-      this.el.toleranceRow.classList.remove('hidden');
-      this.el.toleranceSlider.value = String(range.hueTolerance);
-      this.el.toleranceValue.textContent = `${range.hueTolerance}°`;
-      this.el.modeSecondaryBtn.textContent = 'Clear';
-      this.el.modeSecondaryBtn.classList.remove('hidden');
-    } else {
-      this.el.toleranceRow.classList.add('hidden');
-      this.el.modeSecondaryBtn.classList.add('hidden');
+    // mode === 'kick'
+    this.el.modeTitle.textContent = 'Kick tracking';
+    this.el.kickModeRow.classList.remove('hidden');
+    for (const btn of this.el.kickModeButtons) {
+      btn.classList.toggle('is-active', btn.dataset.kickMode === kick.mode);
     }
+
+    if (kick.mode === 'color') {
+      const colorsTooClose =
+        calibration.stick !== null &&
+        calibration.foot !== null &&
+        hueDistance(calibration.stick.hueCenter, calibration.foot.hueCenter) < 20;
+
+      if (colorsTooClose) {
+        this.el.modeHint.textContent =
+          'Stick and foot colors are close. Pick a brighter tape color.';
+        this.el.modeHint.classList.add('is-warning');
+      } else {
+        this.el.modeHint.textContent = calibration.foot
+          ? 'Tap video to sample again, or adjust tolerance.'
+          : 'Tap your colored tape in the video feed.';
+      }
+
+      if (calibration.foot) {
+        this.el.toleranceRow.classList.remove('hidden');
+        this.el.toleranceSlider.value = String(calibration.foot.hueTolerance);
+        this.el.toleranceValue.textContent = `${calibration.foot.hueTolerance}°`;
+        this.el.modeSecondaryBtn.textContent = 'Clear';
+        this.el.modeSecondaryBtn.classList.remove('hidden');
+      }
+      return;
+    }
+
+    this.el.modeHint.textContent = 'Place KICK over your thigh, knee, or foot.';
+    this.el.sensitivityRow.classList.remove('hidden');
+    this.el.sensitivitySlider.value = String(kick.sensitivity);
+    this.el.sensitivityValue.textContent = String(kick.sensitivity);
   }
 
   setRecorderAvailable(available: boolean): void {

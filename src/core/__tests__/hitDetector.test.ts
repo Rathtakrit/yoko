@@ -184,6 +184,35 @@ describe('HitDetector + MarkerTrackManager', () => {
     expect(hits.map((h) => h.zone)).toEqual(['snare']);
   });
 
+  it('skips color kick detection when enableColorKick is false', () => {
+    const tracks = new MarkerTrackManager();
+    const detector = new HitDetector();
+
+    tracks.update(
+      {
+        sticks: [],
+        foot: { x: 0.5, y: 0.56, area: 40, minX: 0.48, minY: 0.54, maxX: 0.52, maxY: 0.58 },
+        durationMs: 0.2,
+      },
+      100,
+    );
+    const markers = tracks.update(
+      {
+        sticks: [],
+        foot: { x: 0.5, y: 0.72, area: 40, minX: 0.48, minY: 0.7, maxX: 0.52, maxY: 0.74 },
+        durationMs: 0.2,
+      },
+      116,
+    );
+
+    expect(
+      detector.process(markers, DEFAULT_ZONES, 116, { enableColorKick: false }),
+    ).toHaveLength(0);
+    expect(
+      detector.process(markers, DEFAULT_ZONES, 116, { enableColorKick: true }),
+    ).toHaveLength(1);
+  });
+
   it('tracks a clean 2-bar 100 BPM rock beat (16 hi-hats, 4 snares, 4 kicks, 0 false hits)', () => {
     const tracks = new MarkerTrackManager();
     const detector = new HitDetector();

@@ -1,0 +1,4 @@
+Drum audio samples in this directory (hihat.wav, snare.wav, kick.wav) come from:
+GoogleChromeLabs/web-audio-samples (src/sounds/drum-samples/acoustic-kit/)
+https://github.com/GoogleChromeLabs/web-audio-samples
+Licensed under the Apache License, Version 2.0.

@@ -2,7 +2,17 @@ export type ZoneId = 'hihat' | 'snare' | 'kick';
 
 export type ColorRole = 'stick' | 'foot';
 
-export type TrackerId = 'stick-0' | 'stick-1' | 'foot';
+export type ColorTrackerId = 'stick-0' | 'stick-1' | 'foot';
+
+export type TrackerId = ColorTrackerId | 'kick-motion';
+
+export type KickMode = 'stomp' | 'shake' | 'color';
+
+export interface KickConfig {
+  mode: KickMode;
+  /** Integer 1 to 10. */
+  sensitivity: number;
+}
 
 export interface HsvColor {
   /** Hue in degrees [0, 360). */
@@ -18,7 +28,6 @@ export interface ColorRange {
   hueTolerance: number;
   minSaturation: number;
   minValue: number;
-  maxValue?: number;
   sampleHex: string;
 }
 
@@ -61,7 +70,7 @@ export interface BlobDetectionResult {
 }
 
 export interface TrackedMarker {
-  id: TrackerId;
+  id: ColorTrackerId;
   role: ColorRole;
   visible: boolean;
   x: number;
@@ -95,6 +104,11 @@ export interface DetectorConfig {
   kickRearmUpwardVy: number;
   maxTrackGapMs: number;
 }
+
+export const DEFAULT_KICK_CONFIG: KickConfig = {
+  mode: 'stomp',
+  sensitivity: 5,
+};
 
 export const DEFAULT_ZONES: Record<ZoneId, HitZone> = {
   hihat: {

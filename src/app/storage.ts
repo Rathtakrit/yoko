@@ -1,8 +1,11 @@
 import {
+  DEFAULT_KICK_CONFIG,
   DEFAULT_ZONES,
   type CalibrationConfig,
   type ColorRange,
   type HitZone,
+  type KickConfig,
+  type KickMode,
   type ZoneId,
 } from '../core';
 
@@ -14,6 +17,8 @@ export interface PersistedState {
   version: 1;
   calibration: CalibrationConfig;
   zones: Record<ZoneId, HitZone>;
+  kick: KickConfig;
+  soundEnabled: boolean;
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -46,18 +51,13 @@ function parseColorRange(raw: unknown): ColorRange | null {
   }
 
   const hueCenter = ((obj.hueCenter % 360) + 360) % 360;
-  const parsed: ColorRange = {
+  return {
     hueCenter,
     hueTolerance: clamp(obj.hueTolerance, 6, 45),
     minSaturation: clamp(obj.minSaturation, 0.05, 0.95),
     minValue: clamp(obj.minValue, 0.05, 0.95),
     sampleHex: /^#[0-9a-fA-F]{6}$/.test(obj.sampleHex) ? obj.sampleHex : '#ffffff',
   };
-
-  if (isFiniteNumber(obj.maxValue)) {
-    parsed.maxValue = clamp(obj.maxValue, parsed.minValue, 1);
-  }
-  return parsed;
 }
 
 function parseZone(raw: unknown, fallback: HitZone): HitZone {
@@ -87,6 +87,25 @@ function parseZone(raw: unknown, fallback: HitZone): HitZone {
   };
 }
 
+function parseKickMode(raw: unknown): KickMode {
+  return raw === 'stomp' || raw === 'shake' || raw === 'color'
+    ? raw
+    : DEFAULT_KICK_CONFIG.mode;
+}
+
+function parseKickConfig(raw: unknown): KickConfig {
+  if (typeof raw !== 'object' || raw === null) {
+    return { ...DEFAULT_KICK_CONFIG };
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    mode: parseKickMode(obj.mode),
+    sensitivity: isFiniteNumber(obj.sensitivity)
+      ? Math.round(clamp(obj.sensitivity, 1, 10))
+      : DEFAULT_KICK_CONFIG.sensitivity,
+  };
+}
+
 function resolveDefaultStorage(): StorageLike | null {
   try {
     return typeof localStorage !== 'undefined' ? localStorage : null;
@@ -101,6 +120,8 @@ export function loadPersistedState(storage?: StorageLike | null): PersistedState
     version: 1,
     calibration: { stick: null, foot: null },
     zones: cloneDefaultZones(),
+    kick: { ...DEFAULT_KICK_CONFIG },
+    soundEnabled: true,
   };
 
   if (!store) return defaults;
@@ -143,6 +164,8 @@ export function loadPersistedState(storage?: StorageLike | null): PersistedState
       snare: parseZone(rawZones.snare, DEFAULT_ZONES.snare),
       kick: parseZone(rawZones.kick, DEFAULT_ZONES.kick),
     },
+    kick: parseKickConfig(obj.kick),
+    soundEnabled: typeof obj.soundEnabled === 'boolean' ? obj.soundEnabled : true,
   };
 }
 
@@ -156,6 +179,6 @@ export function savePersistedState(
   try {
     store.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // Ignore storage quota / Safari private mode errors
+    // Ignore storage quota or private browsing errors
   }
 }
