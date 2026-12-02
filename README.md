@@ -1,12 +1,14 @@
 # YOKO
 
+**Live app:** https://rathtakrit.github.io/yoko/
+
 YOKO ("You Only Kick Once") tracks drumstick tips and kick motion in real time using your phone or desktop front camera. All video and audio processing runs locally at `160x120` scan resolution with zero backend and zero runtime dependencies.
 
 ## Quickstart
 
 1. Wrap bright tape around both drumstick tips.
 2. Prop your phone in portrait orientation on a floor or table so the camera sees both sticks and your thigh, knee, or foot.
-3. Open YOKO over HTTPS (or localhost) and allow camera access.
+3. Open [YOKO](https://rathtakrit.github.io/yoko/) over HTTPS (or localhost) and allow camera access.
 4. Tap **Stick**, then tap a stick tip on the video feed to calibrate its color.
 5. Drag **KICK** over your thigh, knee, or foot using **Zones**. Kick defaults to tape-free **Stomp** tracking.
 
