@@ -90,6 +90,16 @@ export function rgbToHex(r: number, g: number, b: number): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+interface PatchPixel {
+  r: number;
+  g: number;
+  b: number;
+  h: number;
+  s: number;
+  v: number;
+  chroma: number;
+}
+
 /**
  * Samples a square patch around normalized coordinates (nx, ny) to construct a ColorRange.
  */
@@ -105,14 +115,7 @@ export function sampleColorRangeFromPatch(
   const cx = clamp(Math.round(nx * (width - 1)), 0, width - 1);
   const cy = clamp(Math.round(ny * (height - 1)), 0, height - 1);
 
-  const rs: number[] = [];
-  const gs: number[] = [];
-  const bs: number[] = [];
-  const ss: number[] = [];
-  const vs: number[] = [];
-  let sumCos = 0;
-  let sumSin = 0;
-
+  const pixels: PatchPixel[] = [];
   const yStart = Math.max(0, cy - radiusPx);
   const yEnd = Math.min(height - 1, cy + radiusPx);
   const xStart = Math.max(0, cx - radiusPx);
@@ -126,18 +129,49 @@ export function sampleColorRangeFromPatch(
       const g = rgba[idx + 1];
       const b = rgba[idx + 2];
       const hsv = rgbToHsv(r, g, b);
-
-      rs.push(r);
-      gs.push(g);
-      bs.push(b);
-      ss.push(hsv.s);
-      vs.push(hsv.v);
-
-      const weight = Math.max(0.05, hsv.s * hsv.v);
-      const rad = (hsv.h * Math.PI) / 180;
-      sumCos += Math.cos(rad) * weight;
-      sumSin += Math.sin(rad) * weight;
+      pixels.push({
+        r,
+        g,
+        b,
+        h: hsv.h,
+        s: hsv.s,
+        v: hsv.v,
+        chroma: hsv.s * hsv.v,
+      });
     }
+  }
+
+  pixels.sort((a, b) => b.chroma - a.chroma);
+  const minCount = Math.min(pixels.length, 5);
+  const topCount = Math.max(minCount, Math.ceil(pixels.length * 0.5));
+  const topHalf = pixels.slice(0, topCount);
+
+  // Exclude remaining achromatic background pixels if a thin marker tip has >= minCount chromatic pixels.
+  const peakChroma = pixels.length > 0 ? pixels[0].chroma : 0;
+  const chromatic =
+    peakChroma > 0 ? topHalf.filter((px) => px.chroma >= peakChroma * 0.25) : topHalf;
+  const selected = chromatic.length >= minCount ? chromatic : topHalf;
+
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
+  const ss: number[] = [];
+  const vs: number[] = [];
+  let sumCos = 0;
+  let sumSin = 0;
+
+  for (let i = 0; i < selected.length; i++) {
+    const px = selected[i];
+    rs.push(px.r);
+    gs.push(px.g);
+    bs.push(px.b);
+    ss.push(px.s);
+    vs.push(px.v);
+
+    const weight = Math.max(0.05, px.chroma);
+    const rad = (px.h * Math.PI) / 180;
+    sumCos += Math.cos(rad) * weight;
+    sumSin += Math.sin(rad) * weight;
   }
 
   let meanHue = (Math.atan2(sumSin, sumCos) * 180) / Math.PI;
@@ -151,8 +185,8 @@ export function sampleColorRangeFromPatch(
   return {
     hueCenter: Math.round(meanHue * 10) / 10,
     hueTolerance: clamp(hueTolerance, 6, 45),
-    minSaturation: clamp(medS * 0.45, 0.18, 0.65),
-    minValue: clamp(medV * 0.35, 0.16, 0.55),
+    minSaturation: clamp(medS * 0.38, 0.16, 0.6),
+    minValue: clamp(medV * 0.3, 0.14, 0.5),
     sampleHex: rgbToHex(median(rs), median(gs), median(bs)),
   };
 }

@@ -3,6 +3,8 @@ import type {
   ColorTrackerId,
   HitZone,
   KickMode,
+  PedalZone,
+  StageZoneId,
   TrackedMarker,
   ZoneId,
 } from '../core';
@@ -16,13 +18,17 @@ export interface PickReticle {
 
 export interface OverlayRenderState {
   zones: Record<ZoneId, HitZone>;
+  hhPedalZone: PedalZone;
+  hhPedalEnabled: boolean;
+  hihatOpenness: number;
+  hhPedalTracking: boolean;
   zoneFlashMs: Record<ZoneId, number>;
   markers: Record<ColorTrackerId, TrackedMarker>;
   calibration: CalibrationConfig;
   kickMode: KickMode;
   kickMotionLevel: number;
   editZones: boolean;
-  activeEditZoneId: ZoneId | null;
+  activeEditZoneId: StageZoneId | null;
   pickReticle: PickReticle | null;
   nowMs: number;
 }
@@ -33,10 +39,16 @@ const ZONE_COLORS: Record<ZoneId, { rgb: string; hex: string }> = {
   kick: { rgb: '52, 211, 153', hex: '#34d399' },
 };
 
+const HH_PEDAL_PALETTE = { rgb: '129, 140, 248', hex: '#818cf8' };
+
 const ZONE_ORDER: readonly ZoneId[] = ['hihat', 'snare', 'kick'];
 const MARKER_ORDER: readonly ColorTrackerId[] = ['stick-0', 'stick-1', 'foot'];
 const FLASH_DURATION_MS = 220;
 const RETICLE_DURATION_MS = 450;
+
+function clamp(val: number, min: number, max: number): number {
+  return val < min ? min : val > max ? max : val;
+}
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -85,6 +97,55 @@ function drawCornerBrackets(
   ctx.stroke();
 }
 
+function drawBottomMeterBar(
+  ctx: CanvasRenderingContext2D,
+  zx: number,
+  zy: number,
+  zw: number,
+  zh: number,
+  level: number,
+  accentHex: string,
+): void {
+  const meterPad = 10;
+  const meterW = Math.max(0, zw - meterPad * 2);
+  const meterY = zy + zh - 9;
+  drawRoundedRect(ctx, zx + meterPad, meterY, meterW, 4, 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fill();
+
+  const clamped = clamp(level, 0, 1);
+  if (clamped > 0.01 && meterW > 0) {
+    drawRoundedRect(ctx, zx + meterPad, meterY, meterW * clamped, 4, 2);
+    ctx.fillStyle = clamped >= 0.9 ? '#ffffff' : accentHex;
+    ctx.fill();
+  }
+}
+
+function drawEditCornerHandles(
+  ctx: CanvasRenderingContext2D,
+  zx: number,
+  zy: number,
+  zw: number,
+  zh: number,
+  hex: string,
+): void {
+  const corners: [number, number][] = [
+    [zx, zy],
+    [zx + zw, zy],
+    [zx, zy + zh],
+    [zx + zw, zy + zh],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = hex;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#090b10';
+    ctx.stroke();
+  }
+}
+
 export class OverlayRenderer {
   private cssWidth = 0;
   private cssHeight = 0;
@@ -128,6 +189,8 @@ export class OverlayRenderer {
       const zy = zone.y * h;
       const zw = zone.width * w;
       const zh = zone.height * h;
+      const openLevel = clamp(state.hihatOpenness, 0, 1);
+      const isHiHatOpen = zoneId === 'hihat' && state.hhPedalEnabled && openLevel >= 0.2;
 
       ctx.save();
       drawRoundedRect(ctx, zx, zy, zw, zh, 14);
@@ -145,7 +208,8 @@ export class OverlayRenderer {
         grad.addColorStop(1, `rgba(${palette.rgb}, ${(0.08 + flash * 0.25).toFixed(3)})`);
         ctx.fillStyle = grad;
       } else {
-        ctx.fillStyle = `rgba(${palette.rgb}, 0.085)`;
+        const baseFillAlpha = isHiHatOpen ? 0.085 + openLevel * 0.065 : 0.085;
+        ctx.fillStyle = `rgba(${palette.rgb}, ${baseFillAlpha.toFixed(3)})`;
       }
       ctx.fill();
 
@@ -155,10 +219,13 @@ export class OverlayRenderer {
       }
 
       ctx.lineWidth = state.editZones && state.activeEditZoneId === zoneId ? 2.5 : 1.5;
+      const strokeAlpha = state.editZones
+        ? 0.92
+        : isHiHatOpen
+          ? 0.62 + openLevel * 0.34
+          : 0.62;
       ctx.strokeStyle =
-        flash > 0.2
-          ? '#ffffff'
-          : `rgba(${palette.rgb}, ${(state.editZones ? 0.92 : 0.62).toFixed(2)})`;
+        flash > 0.2 ? '#ffffff' : `rgba(${palette.rgb}, ${strokeAlpha.toFixed(2)})`;
       if (state.editZones) {
         ctx.setLineDash([6, 5]);
       }
@@ -168,7 +235,7 @@ export class OverlayRenderer {
 
       if (!state.editZones && flash === 0) {
         ctx.lineWidth = 2;
-        ctx.strokeStyle = palette.hex;
+        ctx.strokeStyle = isHiHatOpen ? '#bae6fd' : palette.hex;
         drawCornerBrackets(ctx, zx + 1, zy + 1, zw - 2, zh - 2, 10);
       }
 
@@ -178,6 +245,25 @@ export class OverlayRenderer {
       ctx.fillStyle = flash > 0.3 ? '#ffffff' : palette.hex;
       ctx.fillText(zone.label, zx + zw * 0.5, zy + Math.min(20, zh * 0.24));
 
+      if (isHiHatOpen) {
+        const pillW = 36;
+        const pillH = 16;
+        const pillX = zx + zw - pillW - 8;
+        const pillY = zy + 8;
+        drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
+        ctx.fillStyle = `rgba(${palette.rgb}, ${(0.22 + openLevel * 0.16).toFixed(2)})`;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = `rgba(186, 230, 253, ${(0.55 + openLevel * 0.35).toFixed(2)})`;
+        ctx.stroke();
+
+        ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillText('OPEN', pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.5);
+      }
+
       if (zoneId === 'kick' && state.kickMode !== 'color') {
         const modeText = state.kickMode === 'stomp' ? 'STOMP' : 'SHAKE';
         ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -185,39 +271,82 @@ export class OverlayRenderer {
         ctx.textBaseline = 'bottom';
         ctx.fillStyle = 'rgba(209, 250, 229, 0.8)';
         ctx.fillText(modeText, zx + zw - 10, zy + zh - 14);
-
-        const meterPad = 10;
-        const meterW = Math.max(0, zw - meterPad * 2);
-        const meterY = zy + zh - 9;
-        drawRoundedRect(ctx, zx + meterPad, meterY, meterW, 4, 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.fill();
-
-        const level = Math.max(0, Math.min(1, state.kickMotionLevel));
-        if (level > 0.01 && meterW > 0) {
-          drawRoundedRect(ctx, zx + meterPad, meterY, meterW * level, 4, 2);
-          ctx.fillStyle = level >= 0.9 ? '#ffffff' : palette.hex;
-          ctx.fill();
-        }
+        drawBottomMeterBar(ctx, zx, zy, zw, zh, state.kickMotionLevel, palette.hex);
       }
 
       if (state.editZones) {
-        const corners: [number, number][] = [
-          [zx, zy],
-          [zx + zw, zy],
-          [zx, zy + zh],
-          [zx + zw, zy + zh],
-        ];
-        for (const [cx, cy] of corners) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-          ctx.fillStyle = palette.hex;
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = '#090b10';
-          ctx.stroke();
-        }
+        drawEditCornerHandles(ctx, zx, zy, zw, zh, palette.hex);
       }
+      ctx.restore();
+    }
+
+    if (state.hhPedalEnabled || state.editZones) {
+      const pedal = state.hhPedalZone;
+      const zx = pedal.x * w;
+      const zy = pedal.y * h;
+      const zw = pedal.width * w;
+      const zh = pedal.height * h;
+      const openLevel = clamp(state.hihatOpenness, 0, 1);
+
+      ctx.save();
+      if (!state.hhPedalEnabled) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      drawRoundedRect(ctx, zx, zy, zw, zh, 14);
+      const fillAlpha =
+        state.hhPedalEnabled && !state.editZones ? 0.085 + openLevel * 0.075 : 0.085;
+      ctx.fillStyle = `rgba(${HH_PEDAL_PALETTE.rgb}, ${fillAlpha.toFixed(3)})`;
+      ctx.fill();
+
+      ctx.lineWidth = state.editZones && state.activeEditZoneId === 'hhPedal' ? 2.5 : 1.5;
+      ctx.strokeStyle = `rgba(${HH_PEDAL_PALETTE.rgb}, ${(state.editZones ? 0.92 : 0.62).toFixed(2)})`;
+      if (state.editZones) {
+        ctx.setLineDash([6, 5]);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (!state.editZones) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = HH_PEDAL_PALETTE.hex;
+        drawCornerBrackets(ctx, zx + 1, zy + 1, zw - 2, zh - 2, 10);
+      }
+
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = HH_PEDAL_PALETTE.hex;
+      ctx.fillText(pedal.label, zx + zw * 0.5, zy + Math.min(20, zh * 0.24));
+
+      if (state.editZones) {
+        if (!state.hhPedalEnabled) {
+          ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'bottom';
+          ctx.fillStyle = 'rgba(199, 210, 254, 0.85)';
+          ctx.fillText('OFF', zx + zw - 10, zy + zh - 10);
+        }
+        drawEditCornerHandles(ctx, zx, zy, zw, zh, HH_PEDAL_PALETTE.hex);
+      } else {
+        const statusText = !state.hhPedalTracking
+          ? 'NO EDGE'
+          : openLevel < 0.15
+            ? 'CLOSED'
+            : openLevel < 0.6
+              ? 'HALF'
+              : `OPEN ${Math.round(openLevel * 100)}%`;
+
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = state.hhPedalTracking
+          ? 'rgba(224, 231, 255, 0.85)'
+          : 'rgba(199, 210, 254, 0.45)';
+        ctx.fillText(statusText, zx + zw - 10, zy + zh - 14);
+        drawBottomMeterBar(ctx, zx, zy, zw, zh, openLevel, HH_PEDAL_PALETTE.hex);
+      }
+
       ctx.restore();
     }
 

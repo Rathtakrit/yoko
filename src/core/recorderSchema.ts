@@ -1,10 +1,14 @@
 import {
+  DEFAULT_HH_PEDAL_ZONE,
+  DEFAULT_HIHAT_PEDAL_CONFIG,
   DEFAULT_KICK_CONFIG,
   type CalibrationConfig,
   type ColorTrackerId,
+  type HiHatPedalConfig,
   type HitEvent,
   type HitZone,
   type KickConfig,
+  type PedalZone,
   type TrackedMarker,
   type TrackerId,
   type ZoneId,
@@ -52,6 +56,8 @@ export interface RecordedHit {
   x: number;
   y: number;
   vy: number;
+  velocity: number;
+  openness?: number;
 }
 
 export interface RecordingMetadata {
@@ -75,7 +81,9 @@ export interface RecordingExport {
   metadata: RecordingMetadata;
   calibration: CalibrationConfig;
   kick: KickConfig;
+  hhPedal?: HiHatPedalConfig;
   zones: Record<ZoneId, HitZone>;
+  hhPedalZone?: PedalZone;
   frames: RecordedFrame[];
   hits: RecordedHit[];
 }
@@ -163,7 +171,9 @@ export class RecordingSessionBuilder {
   private metaInit: RecordingMetadataInit | null = null;
   private calibration: CalibrationConfig = { stick: null, foot: null };
   private kick: KickConfig = { ...DEFAULT_KICK_CONFIG };
+  private hhPedal: HiHatPedalConfig = { ...DEFAULT_HIHAT_PEDAL_CONFIG };
   private zones: Record<ZoneId, HitZone> | null = null;
+  private hhPedalZone: PedalZone = { ...DEFAULT_HH_PEDAL_ZONE };
   private frames: RecordedFrame[] = [];
   private hits: RecordedHit[] = [];
 
@@ -173,6 +183,8 @@ export class RecordingSessionBuilder {
     calibration: CalibrationConfig,
     zones: Record<ZoneId, HitZone>,
     kick: KickConfig = DEFAULT_KICK_CONFIG,
+    hhPedal: HiHatPedalConfig = DEFAULT_HIHAT_PEDAL_CONFIG,
+    hhPedalZone: PedalZone = DEFAULT_HH_PEDAL_ZONE,
   ): void {
     this.startNowMs = startNowMs;
     this.metaInit = {
@@ -184,7 +196,9 @@ export class RecordingSessionBuilder {
     };
     this.calibration = cloneCalibration(calibration);
     this.kick = { ...kick };
+    this.hhPedal = { ...hhPedal };
     this.zones = cloneZones(zones);
+    this.hhPedalZone = { ...hhPedalZone };
     this.frames = [];
     this.hits = [];
   }
@@ -241,7 +255,7 @@ export class RecordingSessionBuilder {
 
   addHit(hit: HitEvent): void {
     if (!this.metaInit) return;
-    this.hits.push({
+    const recorded: RecordedHit = {
       id: hit.id,
       tMs: Math.max(0, round2(hit.timestampMs - this.startNowMs)),
       zone: hit.zone,
@@ -249,7 +263,12 @@ export class RecordingSessionBuilder {
       x: round4(hit.x),
       y: round4(hit.y),
       vy: round4(hit.vy),
-    });
+      velocity: round4(hit.velocity),
+    };
+    if (hit.openness !== undefined) {
+      recorded.openness = round4(hit.openness);
+    }
+    this.hits.push(recorded);
   }
 
   get frameCount(): number {
@@ -287,7 +306,9 @@ export class RecordingSessionBuilder {
       },
       calibration: this.calibration,
       kick: this.kick,
+      hhPedal: this.hhPedal,
       zones: this.zones,
+      hhPedalZone: this.hhPedalZone,
       frames: this.frames,
       hits: this.hits,
     };

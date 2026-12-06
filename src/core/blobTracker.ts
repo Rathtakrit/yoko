@@ -4,6 +4,8 @@ import type { BlobDetectionResult, CalibrationConfig, DetectedBlob } from './typ
 export interface BlobDetectionOptions {
   minStickPixels?: number;
   minFootPixels?: number;
+  maxStickPixels?: number;
+  maxFootPixels?: number;
 }
 
 const DEFAULT_MIN_STICK_PIXELS = 6;
@@ -94,6 +96,7 @@ export class BlobTracker {
     width: number,
     height: number,
     minPixels: number,
+    maxPixels: number,
     maxBlobs: number,
   ): DetectedBlob[] {
     let runCount = 0;
@@ -191,7 +194,7 @@ export class BlobTracker {
     for (let i = 0; i < roots.length; i++) {
       const r = roots[i];
       const area = this.compArea[r];
-      if (area < minPixels) continue;
+      if (area < minPixels || area > maxPixels) continue;
 
       blobs.push({
         x: (this.compSumX[r] / area + 0.5) / width,
@@ -302,12 +305,18 @@ export class BlobTracker {
       }
     }
 
+    const maxStickPixels =
+      options.maxStickPixels ?? Math.max(120, Math.round(width * height * 0.12));
+    const maxFootPixels =
+      options.maxFootPixels ?? Math.max(200, Math.round(width * height * 0.25));
+
     const sticks = stickRange
       ? this.extractBlobs(
           1,
           width,
           height,
           options.minStickPixels ?? DEFAULT_MIN_STICK_PIXELS,
+          maxStickPixels,
           2,
         )
       : [];
@@ -318,6 +327,7 @@ export class BlobTracker {
           width,
           height,
           options.minFootPixels ?? DEFAULT_MIN_FOOT_PIXELS,
+          maxFootPixels,
           1,
         )
       : [];

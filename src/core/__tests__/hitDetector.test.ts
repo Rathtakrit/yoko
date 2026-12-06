@@ -274,4 +274,145 @@ describe('HitDetector + MarkerTrackManager', () => {
 
     expect(counts).toEqual({ hihat: 16, snare: 4, kick: 4 });
   });
+
+  it('rejects 1-2 px jitter spikes with travelY below minStickTravelY', () => {
+    const tracks = new MarkerTrackManager();
+    const detector = new HitDetector();
+
+    // Marker already hovering inside hihat zone
+    let hits = stepTrackingAndHits(
+      tracks,
+      detector,
+      {
+        sticks: [{ x: 0.25, y: 0.2, area: 30, minX: 0.23, minY: 0.18, maxX: 0.27, maxY: 0.22 }],
+        foot: null,
+        durationMs: 0.3,
+      },
+      100,
+    );
+    expect(hits).toHaveLength(0);
+
+    // 2px downward jitter (2 / 120 = 0.0167) over 12ms -> vy ≈ 1.39 > 0.9, but travelY < 0.035
+    hits = stepTrackingAndHits(
+      tracks,
+      detector,
+      {
+        sticks: [{ x: 0.25, y: 0.2167, area: 30, minX: 0.23, minY: 0.2, maxX: 0.27, maxY: 0.23 }],
+        foot: null,
+        durationMs: 0.3,
+      },
+      112,
+    );
+    expect(hits).toHaveLength(0);
+  });
+
+  it('captures peak pre-impact velocity buildup when decelerating and scales soft vs hard velocity', () => {
+    const tracks = new MarkerTrackManager();
+    const detector = new HitDetector();
+
+    // Soft strike into snare: barely above min travel and threshold
+    stepTrackingAndHits(
+      tracks,
+      detector,
+      {
+        sticks: [{ x: 0.74, y: 0.1, area: 30, minX: 0.72, minY: 0.08, maxX: 0.76, maxY: 0.12 }],
+        foot: null,
+        durationMs: 0.3,
+      },
+      100,
+    );
+    const softHits = stepTrackingAndHits(
+      tracks,
+      detector,
+      {
+        sticks: [{ x: 0.74, y: 0.145, area: 30, minX: 0.72, minY: 0.13, maxX: 0.76, maxY: 0.16 }],
+        foot: null,
+        durationMs: 0.3,
+      },
+      140, // dt=40ms, travel=0.045, vy=1.125
+    );
+    expect(softHits).toHaveLength(1);
+    const softVelocity = softHits[0].velocity;
+    expect(softVelocity).toBeGreaterThanOrEqual(0.15);
+    expect(softVelocity).toBeLessThan(0.4);
+
+    // Re-arm and wait past cooldown, then hard pre-impact swing that decelerates right at zone entry
+    stepTrackingAndHits(
+      tracks,
+      detector,
+      {
+        sticks: [{ x: 0.74, y: 0.04, area: 30, minX: 0.72, minY: 0.02, maxX: 0.76, maxY: 0.06 }],
+        foot: null,
+        durationMs: 0.3,
+      },
+      300,
+    );
+    // Peak swing above snare: y 0.04 -> 0.125 in 16ms (vy = 5.3125, travel = 0.085)
+    let hits = stepTrackingAndHits(
+      tracks,
+      detector,
+      {
+        sticks: [{ x: 0.74, y: 0.125, area: 30, minX: 0.72, minY: 0.11, maxX: 0.76, maxY: 0.14 }],
+        foot: null,
+        durationMs: 0.3,
+      },
+      316,
+    );
+    expect(hits).toHaveLength(0);
+
+    // Decelerates into snare (vy = 0.70 < 0.9 threshold!), rescued by buildup peakVy = 5.3125
+    hits = stepTrackingAndHits(
+      tracks,
+      detector,
+      {
+        sticks: [{ x: 0.74, y: 0.16, area: 30, minX: 0.72, minY: 0.14, maxX: 0.76, maxY: 0.18 }],
+        foot: null,
+        durationMs: 0.3,
+      },
+      366, // dt=50ms, delta=0.035, vy=0.70; 366 - 316 = 50ms <= 90ms buildupWindowMs
+    );
+    expect(hits).toHaveLength(1);
+    expect(hits[0].zone).toBe('snare');
+    expect(hits[0].velocity).toBeGreaterThan(softVelocity);
+    expect(hits[0].velocity).toBeGreaterThan(0.8);
+  });
+
+  it('forwards hihatOpenness only onto hihat HitEvents and omits it on snare and kick', () => {
+    const tracks = new MarkerTrackManager();
+    const detector = new HitDetector();
+
+    tracks.update(
+      {
+        sticks: [
+          { x: 0.25, y: 0.08, area: 30, minX: 0.23, minY: 0.06, maxX: 0.27, maxY: 0.1 },
+          { x: 0.74, y: 0.08, area: 30, minX: 0.72, minY: 0.06, maxX: 0.76, maxY: 0.1 },
+        ],
+        foot: { x: 0.7, y: 0.56, area: 40, minX: 0.68, minY: 0.54, maxX: 0.72, maxY: 0.58 },
+        durationMs: 0.3,
+      },
+      100,
+    );
+    const markers = tracks.update(
+      {
+        sticks: [
+          { x: 0.25, y: 0.25, area: 30, minX: 0.23, minY: 0.23, maxX: 0.27, maxY: 0.27 },
+          { x: 0.74, y: 0.25, area: 30, minX: 0.72, minY: 0.23, maxX: 0.76, maxY: 0.27 },
+        ],
+        foot: { x: 0.7, y: 0.72, area: 40, minX: 0.68, minY: 0.7, maxX: 0.72, maxY: 0.74 },
+        durationMs: 0.3,
+      },
+      116,
+    );
+
+    const hits = detector.process(markers, DEFAULT_ZONES, 116, {
+      hihatOpenness: 0.7423,
+    });
+    expect(hits.map((h) => h.zone)).toEqual(['hihat', 'snare', 'kick']);
+    const hihat = hits.find((h) => h.zone === 'hihat')!;
+    const snare = hits.find((h) => h.zone === 'snare')!;
+    const kick = hits.find((h) => h.zone === 'kick')!;
+    expect(hihat.openness).toBe(0.742);
+    expect(snare.openness).toBeUndefined();
+    expect(kick.openness).toBeUndefined();
+  });
 });

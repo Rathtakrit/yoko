@@ -4,9 +4,11 @@ import {
   selectRecorderMimeType,
   type CalibrationConfig,
   type ColorTrackerId,
+  type HiHatPedalConfig,
   type HitEvent,
   type HitZone,
   type KickConfig,
+  type PedalZone,
   type RecordingMetadataInit,
   type TrackedMarker,
   type ZoneId,
@@ -76,6 +78,8 @@ export class DatasetRecorder {
     calibration: CalibrationConfig,
     zones: Record<ZoneId, HitZone>,
     kick: KickConfig,
+    hhPedal?: HiHatPedalConfig,
+    hhPedalZone?: PedalZone,
   ): void {
     if (!DatasetRecorder.isSupported()) {
       throw new Error('MediaRecorder is not supported in this browser');
@@ -100,7 +104,15 @@ export class DatasetRecorder {
       ? new MediaRecorder(stream, { mimeType: picked.mimeType })
       : new MediaRecorder(stream);
 
-    this.builder.start(this.startedAtMs, metaInit, calibration, zones, kick);
+    this.builder.start(
+      this.startedAtMs,
+      metaInit,
+      calibration,
+      zones,
+      kick,
+      hhPedal,
+      hhPedalZone,
+    );
 
     recorder.ondataavailable = (ev: BlobEvent) => {
       if (ev.data && ev.data.size > 0) {

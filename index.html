@@ -100,6 +100,16 @@
             <button type="button" class="seg-btn" data-kick-mode="color">Color</button>
           </div>
 
+          <div
+            id="hh-pedal-row"
+            class="segmented-row segmented-row-2 hidden"
+            role="group"
+            aria-label="Hi-hat pedal state"
+          >
+            <button type="button" class="seg-btn" data-hh-pedal-enabled="true">On</button>
+            <button type="button" class="seg-btn" data-hh-pedal-enabled="false">Off</button>
+          </div>
+
           <div id="sensitivity-row" class="slider-row hidden">
             <label for="sensitivity-slider">
               Sensitivity <span id="sensitivity-value">5</span>
@@ -149,6 +159,9 @@
           <button id="kick-btn" type="button" class="btn btn-control">
             <span id="foot-swatch" class="swatch hidden" aria-hidden="true"></span>
             <span id="kick-btn-label">Kick · Stomp</span>
+          </button>
+          <button id="hh-pedal-btn" type="button" class="btn btn-control">
+            <span id="hh-pedal-btn-label">HH · On</span>
           </button>
           <button id="zones-btn" type="button" class="btn btn-control">
             <span>Zones</span>
