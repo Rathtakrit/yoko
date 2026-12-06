@@ -32,6 +32,7 @@ export class KickMotionDetector {
   private currLuma = new Uint8Array(0);
   private initialized = false;
   private lastZoneKey = '';
+  private lastFrameMs: number | null = null;
   private lastHitMs = -Infinity;
   private armed = true;
   private nextHitId = 100000;
@@ -39,6 +40,7 @@ export class KickMotionDetector {
   reset(): void {
     this.initialized = false;
     this.lastZoneKey = '';
+    this.lastFrameMs = null;
     this.lastHitMs = -Infinity;
     this.armed = true;
   }
@@ -78,6 +80,7 @@ export class KickMotionDetector {
   ): KickMotionSample {
     if (config.mode === 'color' || width <= 2 || height <= 2) {
       this.initialized = false;
+      this.lastFrameMs = null;
       return IDLE_SAMPLE;
     }
 
@@ -106,6 +109,7 @@ export class KickMotionDetector {
       this.copyRegionToPrev(x0, x1, yPadStart, yPadEnd, width);
       this.lastZoneKey = zoneKey;
       this.initialized = true;
+      this.lastFrameMs = nowMs;
       return IDLE_SAMPLE;
     }
 
@@ -124,6 +128,7 @@ export class KickMotionDetector {
 
     if (validCount < 12) {
       this.copyRegionToPrev(x0, x1, yPadStart, yPadEnd, width);
+      this.lastFrameMs = nowMs;
       return IDLE_SAMPLE;
     }
 
@@ -147,8 +152,15 @@ export class KickMotionDetector {
 
     this.copyRegionToPrev(x0, x1, yPadStart, yPadEnd, width);
 
-    const energy = absItSum / validCount;
-    const signedFlow = -num / (den + validCount * 24);
+    const dtMs =
+      this.lastFrameMs !== null ? clamp(nowMs - this.lastFrameMs, 10, 50) : 1000 / 60;
+    const normFactor = (1000 / 60) / dtMs;
+    this.lastFrameMs = nowMs;
+
+    const rawEnergy = absItSum / validCount;
+    const rawSignedFlow = -num / (den + validCount * 24);
+    const energy = rawEnergy * normFactor;
+    const signedFlow = rawSignedFlow * normFactor;
     const sens = clamp(Math.round(config.sensitivity), 1, 10);
     const scale = 1.65 - (sens - 1) * 0.13;
 
@@ -173,6 +185,11 @@ export class KickMotionDetector {
         energy >= minEnergy &&
         nowMs - this.lastHitMs >= cooldownMs
       ) {
+        const velocity =
+          Math.round(
+            (0.3 + clamp((signedFlow - flowThreshold) / (flowThreshold * 2.2), 0, 1) * 0.7) *
+              1000,
+          ) / 1000;
         hit = {
           id: this.nextHitId++,
           zone: 'kick',
@@ -181,6 +198,7 @@ export class KickMotionDetector {
           x: kickZone.x + kickZone.width * 0.5,
           y: kickZone.y + kickZone.height * 0.5,
           vy: Math.round(signedFlow * 100) / 100,
+          velocity,
         };
         this.lastHitMs = nowMs;
         this.armed = false;
@@ -200,6 +218,10 @@ export class KickMotionDetector {
         energy >= energyThreshold &&
         nowMs - this.lastHitMs >= cooldownMs
       ) {
+        const velocity =
+          Math.round(
+            (0.3 + clamp((energy - energyThreshold) / (energyThreshold * 2.2), 0, 1) * 0.7) * 1000,
+          ) / 1000;
         hit = {
           id: this.nextHitId++,
           zone: 'kick',
@@ -208,6 +230,7 @@ export class KickMotionDetector {
           x: kickZone.x + kickZone.width * 0.5,
           y: kickZone.y + kickZone.height * 0.5,
           vy: Math.round(energy * 100) / 100,
+          velocity,
         };
         this.lastHitMs = nowMs;
         this.armed = false;

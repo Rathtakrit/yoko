@@ -73,4 +73,38 @@ describe('hsv color utilities', () => {
     expect(tuned.hueTolerance).toBe(45);
     expect(rgbToHex(255, 16, 0)).toBe('#ff1000');
   });
+
+  it('samples a thin 3x3 neon tape strip cleanly inside a neutral gray 7x7 patch', () => {
+    const width = 21;
+    const height = 21;
+    const rgba = new Uint8ClampedArray(width * height * 4);
+
+    // Neutral gray background
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = (y * width + x) * 4;
+        rgba[idx] = 128;
+        rgba[idx + 1] = 128;
+        rgba[idx + 2] = 128;
+        rgba[idx + 3] = 255;
+      }
+    }
+
+    // 3x3 neon green tape centered at (10, 10) inside the 7x7 sample patch
+    for (let y = 9; y <= 11; y++) {
+      for (let x = 9; x <= 11; x++) {
+        const idx = (y * width + x) * 4;
+        rgba[idx] = 30;
+        rgba[idx + 1] = 240;
+        rgba[idx + 2] = 50;
+      }
+    }
+
+    const sampled = sampleColorRangeFromPatch(rgba, width, height, 0.5, 0.5, 3, 18);
+    expect(hueDistance(sampled.hueCenter, 125.7)).toBeLessThan(3);
+    expect(sampled.minSaturation).toBeGreaterThan(0.28);
+    expect(sampled.minValue).toBeGreaterThan(0.25);
+    expect(matchesColorRange(30, 240, 50, sampled)).toBe(true);
+    expect(matchesColorRange(128, 128, 128, sampled)).toBe(false);
+  });
 });

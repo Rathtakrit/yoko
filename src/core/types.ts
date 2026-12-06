@@ -1,5 +1,9 @@
 export type ZoneId = 'hihat' | 'snare' | 'kick';
 
+export type PedalZoneId = 'hhPedal';
+
+export type StageZoneId = ZoneId | PedalZoneId;
+
 export type ColorRole = 'stick' | 'foot';
 
 export type ColorTrackerId = 'stick-0' | 'stick-1' | 'foot';
@@ -10,6 +14,12 @@ export type KickMode = 'stomp' | 'shake' | 'color';
 
 export interface KickConfig {
   mode: KickMode;
+  /** Integer 1 to 10. */
+  sensitivity: number;
+}
+
+export interface HiHatPedalConfig {
+  enabled: boolean;
   /** Integer 1 to 10. */
   sensitivity: number;
 }
@@ -36,8 +46,8 @@ export interface CalibrationConfig {
   foot: ColorRange | null;
 }
 
-export interface HitZone {
-  id: ZoneId;
+export interface RectZone<TId extends string = string> {
+  id: TId;
   label: string;
   /** Normalized left edge [0, 1]. */
   x: number;
@@ -48,6 +58,10 @@ export interface HitZone {
   /** Normalized height (0, 1]. */
   height: number;
 }
+
+export type HitZone = RectZone<ZoneId>;
+export type PedalZone = RectZone<PedalZoneId>;
+export type StageZone = RectZone<StageZoneId>;
 
 export interface DetectedBlob {
   /** Normalized centroid X [0, 1]. */
@@ -93,6 +107,10 @@ export interface HitEvent {
   x: number;
   y: number;
   vy: number;
+  /** Normalized strike velocity [0, 1]. */
+  velocity: number;
+  /** Normalized hi-hat pedal openness [0, 1] when zone === 'hihat'. */
+  openness?: number;
 }
 
 export interface DetectorConfig {
@@ -103,11 +121,30 @@ export interface DetectorConfig {
   stickRearmUpwardVy: number;
   kickRearmUpwardVy: number;
   maxTrackGapMs: number;
+  minStickTravelY: number;
+  minKickTravelY: number;
+  buildupWindowMs: number;
+  stickMaxVelocity: number;
+  kickMaxVelocity: number;
 }
 
 export const DEFAULT_KICK_CONFIG: KickConfig = {
   mode: 'stomp',
   sensitivity: 5,
+};
+
+export const DEFAULT_HIHAT_PEDAL_CONFIG: HiHatPedalConfig = {
+  enabled: true,
+  sensitivity: 5,
+};
+
+export const DEFAULT_HH_PEDAL_ZONE: PedalZone = {
+  id: 'hhPedal',
+  label: 'HH PEDAL',
+  x: 0.06,
+  y: 0.64,
+  width: 0.38,
+  height: 0.24,
 };
 
 export const DEFAULT_ZONES: Record<ZoneId, HitZone> = {
@@ -130,19 +167,24 @@ export const DEFAULT_ZONES: Record<ZoneId, HitZone> = {
   kick: {
     id: 'kick',
     label: 'KICK',
-    x: 0.26,
+    x: 0.5,
     y: 0.64,
-    width: 0.48,
+    width: 0.44,
     height: 0.24,
   },
 };
 
 export const DEFAULT_DETECTOR_CONFIG: DetectorConfig = {
-  stickVelocityThreshold: 0.8,
+  stickVelocityThreshold: 0.9,
   kickVelocityThreshold: 0.45,
   stickCooldownMs: 100,
   kickCooldownMs: 120,
   stickRearmUpwardVy: 0.25,
   kickRearmUpwardVy: 0.15,
   maxTrackGapMs: 120,
+  minStickTravelY: 0.035,
+  minKickTravelY: 0.028,
+  buildupWindowMs: 90,
+  stickMaxVelocity: 4.5,
+  kickMaxVelocity: 2.6,
 };

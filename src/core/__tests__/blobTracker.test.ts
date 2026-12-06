@@ -133,4 +133,30 @@ describe('BlobTracker', () => {
     console.info(`[bench] BlobTracker 160x120 avg: ${avgMs.toFixed(3)} ms/frame`);
     expect(avgMs).toBeLessThan(2.0);
   });
+
+  it('rejects oversized background blobs exceeding maxStickPixels while keeping real sticks', () => {
+    const width = 160;
+    const height = 120;
+    const rgba = createBackgroundFrame(width, height);
+
+    // Huge green wall blob (~60x50 = 3000 px > default maxStickPixels 2304)
+    for (let y = 50; y < 100; y++) {
+      for (let x = 20; x < 80; x++) {
+        const idx = (y * width + x) * 4;
+        rgba[idx] = 35;
+        rgba[idx + 1] = 225;
+        rgba[idx + 2] = 50;
+      }
+    }
+
+    // Two normal stick blobs above it
+    drawFilledCircle(rgba, width, height, 40, 22, 4, 30, 235, 50);
+    drawFilledCircle(rgba, width, height, 120, 24, 4, 30, 235, 50);
+
+    const tracker = new BlobTracker();
+    const res = tracker.detect(rgba, width, height, TEST_CALIBRATION);
+
+    expect(res.sticks).toHaveLength(2);
+    expect(res.sticks.every((s) => s.area < 200)).toBe(true);
+  });
 });

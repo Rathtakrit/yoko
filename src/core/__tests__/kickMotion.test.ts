@@ -208,4 +208,61 @@ describe('KickMotionDetector', () => {
     console.info(`[bench] KickMotionDetector 160x120 avg: ${avgMs.toFixed(3)} ms/frame`);
     expect(avgMs).toBeLessThan(0.5);
   });
+
+  it('normalizes flow across 30 fps and 60 fps and scales velocity to stomp strength', () => {
+    // Same physical speed (60 px/sec): 1px in 16.67ms (60fps) vs 2px in 33.33ms (30fps)
+    const det60 = new KickMotionDetector();
+    det60.process(renderThighFrame(84), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, 100);
+    const s60 = det60.process(
+      renderThighFrame(85),
+      WIDTH,
+      HEIGHT,
+      DEFAULT_ZONES.kick,
+      stompConfig,
+      100 + 1000 / 60,
+    );
+
+    const det30 = new KickMotionDetector();
+    det30.process(renderThighFrame(84), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, 100);
+    const s30 = det30.process(
+      renderThighFrame(86),
+      WIDTH,
+      HEIGHT,
+      DEFAULT_ZONES.kick,
+      stompConfig,
+      100 + 1000 / 30,
+    );
+
+    expect(s60.signedFlow).toBeGreaterThan(0);
+    expect(s30.signedFlow).toBeGreaterThan(0);
+    expect(Math.abs(s30.signedFlow - s60.signedFlow) / s60.signedFlow).toBeLessThan(0.2);
+    expect(Math.abs(s30.energy - s60.energy) / s60.energy).toBeLessThan(0.2);
+
+    // Stronger stomp produces higher normalized hit.velocity than soft stomp
+    const softDet = new KickMotionDetector();
+    softDet.process(renderThighFrame(85), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, 100);
+    const softHit = softDet.process(
+      renderThighFrame(86),
+      WIDTH,
+      HEIGHT,
+      DEFAULT_ZONES.kick,
+      stompConfig,
+      116.67,
+    );
+
+    const hardDet = new KickMotionDetector();
+    hardDet.process(renderThighFrame(84), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, 100);
+    const hardHit = hardDet.process(
+      renderThighFrame(89),
+      WIDTH,
+      HEIGHT,
+      DEFAULT_ZONES.kick,
+      stompConfig,
+      116.67,
+    );
+
+    expect(softHit.hit).not.toBeNull();
+    expect(hardHit.hit).not.toBeNull();
+    expect(hardHit.hit!.velocity).toBeGreaterThan(softHit.hit!.velocity);
+  });
 });
