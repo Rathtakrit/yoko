@@ -2,6 +2,7 @@ import './style.css';
 import {
   BlobTracker,
   createInitialMarkers,
+  HiHatPedalDetector,
   HitDetector,
   KickMotionDetector,
   MarkerTrackManager,
@@ -10,6 +11,8 @@ import {
   type ColorRole,
   type HitEvent,
   type KickMode,
+  type StageZone,
+  type StageZoneId,
   type ZoneId,
 } from './core';
 import { DrumAudioEngine } from './app/audio';
@@ -24,7 +27,12 @@ import {
 import { HudController, queryHudElements, type UiMode } from './app/hud';
 import { OverlayRenderer, type PickReticle } from './app/overlayRenderer';
 import { DatasetRecorder } from './app/recorder';
-import { cloneDefaultZones, loadPersistedState, savePersistedState } from './app/storage';
+import {
+  cloneDefaultPedalZone,
+  cloneDefaultZones,
+  loadPersistedState,
+  savePersistedState,
+} from './app/storage';
 import { ZonesEditor } from './app/zonesEditor';
 
 const video = document.getElementById('camera-video') as HTMLVideoElement;
@@ -40,6 +48,7 @@ const blobTracker = new BlobTracker();
 const trackManager = new MarkerTrackManager();
 const hitDetector = new HitDetector();
 const kickMotion = new KickMotionDetector();
+const hihatPedal = new HiHatPedalDetector();
 const overlay = new OverlayRenderer();
 const recorder = new DatasetRecorder();
 
@@ -52,6 +61,8 @@ let latestScanImage: ImageData | null = null;
 let isStoppingRecording = false;
 let latestMarkers = createInitialMarkers();
 let latestKickMotionLevel = 0;
+let latestHiHatOpenness = 0;
+let latestHhPedalTracking = false;
 
 const zoneFlashMs: Record<ZoneId, number> = {
   hihat: -Infinity,
@@ -67,15 +78,25 @@ function persist(): void {
   savePersistedState(state);
 }
 
+function applyEditedZones(edited: Record<StageZoneId, StageZone>): void {
+  state.zones = {
+    hihat: { ...edited.hihat, id: 'hihat' },
+    snare: { ...edited.snare, id: 'snare' },
+    kick: { ...edited.kick, id: 'kick' },
+  };
+  state.hhPedalZone = { ...edited.hhPedal, id: 'hhPedal' };
+}
+
 const zonesEditor = new ZonesEditor(overlayCanvas, {
   getEnabled: () => uiMode === 'zones',
-  getZones: () => state.zones,
+  getZones: () => ({ ...state.zones, hhPedal: state.hhPedalZone }),
   onChange: (zones) => {
-    state.zones = zones;
+    applyEditedZones(zones);
   },
   onCommit: (zones) => {
-    state.zones = zones;
+    applyEditedZones(zones);
     kickMotion.reset();
+    hihatPedal.reset();
     persist();
   },
 });
@@ -83,7 +104,7 @@ const zonesEditor = new ZonesEditor(overlayCanvas, {
 function setMode(next: UiMode): void {
   uiMode = next;
   zonesEditor.setEnabled(next === 'zones');
-  hud.syncMode(uiMode, state.calibration, state.kick);
+  hud.syncMode(uiMode, state.calibration, state.kick, state.hhPedal);
 }
 
 function resizeCanvas(): void {
@@ -98,7 +119,8 @@ resizeCanvas();
 hud.setBuildVersion(BUILD_INFO.shortLabel, `${BUILD_INFO.label} · ${BUILD_INFO.builtAt}`);
 hud.syncSoundEnabled(state.soundEnabled);
 hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
-hud.syncMode(uiMode, state.calibration, state.kick);
+hud.syncHiHatPedal(state.hhPedal);
+hud.syncMode(uiMode, state.calibration, state.kick, state.hhPedal);
 hud.setRecorderAvailable(false);
 
 const unlockAudioOnce = () => {
@@ -124,6 +146,10 @@ els.kickBtn.addEventListener('click', () => {
   setMode(uiMode === 'kick' ? 'play' : 'kick');
 });
 
+els.hhPedalBtn.addEventListener('click', () => {
+  setMode(uiMode === 'hh-pedal' ? 'play' : 'hh-pedal');
+});
+
 els.zonesBtn.addEventListener('click', () => {
   setMode(uiMode === 'zones' ? 'play' : 'zones');
 });
@@ -136,6 +162,9 @@ els.resetCountsBtn.addEventListener('click', () => {
   hud.resetCounts();
   hitDetector.reset();
   kickMotion.reset();
+  hihatPedal.reset();
+  latestHiHatOpenness = 0;
+  latestHhPedalTracking = false;
 });
 
 els.dismissToastBtn.addEventListener('click', () => {
@@ -151,13 +180,34 @@ for (const btn of els.kickModeButtons) {
     latestKickMotionLevel = 0;
     persist();
     hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
-    hud.syncMode(uiMode, state.calibration, state.kick);
+    hud.syncMode(uiMode, state.calibration, state.kick, state.hhPedal);
+  });
+}
+
+for (const btn of els.hhPedalButtons) {
+  btn.addEventListener('click', () => {
+    const enabled = btn.dataset.hhPedalEnabled === 'true';
+    if (state.hhPedal.enabled === enabled) return;
+    state.hhPedal = { ...state.hhPedal, enabled };
+    if (!enabled) {
+      hihatPedal.reset();
+      latestHiHatOpenness = 0;
+      latestHhPedalTracking = false;
+      audio.chokeHiHat();
+    }
+    persist();
+    hud.syncHiHatPedal(state.hhPedal);
+    hud.syncMode(uiMode, state.calibration, state.kick, state.hhPedal);
   });
 }
 
 els.sensitivitySlider.addEventListener('input', () => {
   const sensitivity = Math.round(Number(els.sensitivitySlider.value));
-  state.kick = { ...state.kick, sensitivity };
+  if (uiMode === 'hh-pedal') {
+    state.hhPedal = { ...state.hhPedal, sensitivity };
+  } else {
+    state.kick = { ...state.kick, sensitivity };
+  }
   els.sensitivityValue.textContent = String(sensitivity);
   persist();
 });
@@ -168,13 +218,21 @@ els.modeSecondaryBtn.addEventListener('click', () => {
     state.calibration[role] = null;
     persist();
     hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
-    hud.syncMode(uiMode, state.calibration, state.kick);
+    hud.syncMode(uiMode, state.calibration, state.kick, state.hhPedal);
+    return;
+  }
+
+  if (uiMode === 'hh-pedal') {
+    hihatPedal.calibrateClosed();
+    latestHiHatOpenness = 0;
     return;
   }
 
   if (uiMode === 'zones') {
     state.zones = cloneDefaultZones();
+    state.hhPedalZone = cloneDefaultPedalZone();
     kickMotion.reset();
+    hihatPedal.reset();
     persist();
   }
 });
@@ -221,6 +279,8 @@ els.recBtn.addEventListener('click', () => {
       state.calibration,
       state.zones,
       state.kick,
+      state.hhPedal,
+      state.hhPedalZone,
     );
     hud.setRecordingState(true, 0);
     return;
@@ -281,18 +341,14 @@ overlayCanvas.addEventListener('pointerdown', (ev: PointerEvent) => {
 
   persist();
   hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
-  hud.syncMode(uiMode, state.calibration, state.kick);
+  hud.syncMode(uiMode, state.calibration, state.kick, state.hhPedal);
 });
 
 function handleHits(hits: HitEvent[]): void {
   for (const hit of hits) {
     zoneFlashMs[hit.zone] = hit.timestampMs;
     hud.registerHit(hit);
-    const intensity =
-      hit.tracker === 'kick-motion'
-        ? 0.88
-        : Math.min(1, Math.max(0.2, Math.abs(hit.vy) / 2.8));
-    audio.play(hit.zone, intensity);
+    audio.play(hit.zone, hit.velocity, { openness: hit.openness });
     recorder.recordHit(hit);
   }
 }
@@ -314,15 +370,36 @@ function processVideoFrame(nowMs: number): void {
   );
   latestMarkers = trackManager.update(detection, nowMs);
 
+  const stickMask = state.calibration.stick ? blobTracker.getMask() : null;
+
+  if (uiMode !== 'zones' && state.hhPedal.enabled) {
+    const pedalSample = hihatPedal.process(
+      captured.imageData.data,
+      captured.imageData.width,
+      captured.imageData.height,
+      state.hhPedalZone,
+      state.hhPedal,
+      stickMask,
+    );
+    latestHiHatOpenness = pedalSample.openness;
+    latestHhPedalTracking = pedalSample.tracking;
+    if (pedalSample.choked) {
+      audio.chokeHiHat();
+    }
+  } else {
+    latestHiHatOpenness = 0;
+    latestHhPedalTracking = false;
+  }
+
   const hits: HitEvent[] =
     uiMode !== 'zones'
       ? hitDetector.process(latestMarkers, state.zones, nowMs, {
           enableColorKick: state.kick.mode === 'color',
+          hihatOpenness: latestHiHatOpenness,
         })
       : [];
 
   if (uiMode !== 'zones' && state.kick.mode !== 'color') {
-    const stickMask = state.calibration.stick ? blobTracker.getMask() : null;
     const motionSample = kickMotion.process(
       captured.imageData.data,
       captured.imageData.width,
@@ -381,6 +458,10 @@ function startLoops(): void {
 
     overlay.render(overlayCanvas, {
       zones: state.zones,
+      hhPedalZone: state.hhPedalZone,
+      hhPedalEnabled: state.hhPedal.enabled,
+      hihatOpenness: latestHiHatOpenness,
+      hhPedalTracking: latestHhPedalTracking,
       zoneFlashMs,
       markers: latestMarkers,
       calibration: state.calibration,

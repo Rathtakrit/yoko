@@ -1,11 +1,16 @@
 import {
+  DEFAULT_HH_PEDAL_ZONE,
+  DEFAULT_HIHAT_PEDAL_CONFIG,
   DEFAULT_KICK_CONFIG,
   DEFAULT_ZONES,
   type CalibrationConfig,
   type ColorRange,
+  type HiHatPedalConfig,
   type HitZone,
   type KickConfig,
   type KickMode,
+  type PedalZone,
+  type RectZone,
   type ZoneId,
 } from '../core';
 
@@ -17,7 +22,9 @@ export interface PersistedState {
   version: 1;
   calibration: CalibrationConfig;
   zones: Record<ZoneId, HitZone>;
+  hhPedalZone: PedalZone;
   kick: KickConfig;
+  hhPedal: HiHatPedalConfig;
   soundEnabled: boolean;
 }
 
@@ -35,6 +42,10 @@ export function cloneDefaultZones(): Record<ZoneId, HitZone> {
     snare: { ...DEFAULT_ZONES.snare },
     kick: { ...DEFAULT_ZONES.kick },
   };
+}
+
+export function cloneDefaultPedalZone(): PedalZone {
+  return { ...DEFAULT_HH_PEDAL_ZONE };
 }
 
 function parseColorRange(raw: unknown): ColorRange | null {
@@ -60,7 +71,7 @@ function parseColorRange(raw: unknown): ColorRange | null {
   };
 }
 
-function parseZone(raw: unknown, fallback: HitZone): HitZone {
+function parseZone<TId extends string>(raw: unknown, fallback: RectZone<TId>): RectZone<TId> {
   if (typeof raw !== 'object' || raw === null) return { ...fallback };
   const obj = raw as Record<string, unknown>;
   if (
@@ -106,6 +117,20 @@ function parseKickConfig(raw: unknown): KickConfig {
   };
 }
 
+function parseHiHatPedalConfig(raw: unknown): HiHatPedalConfig {
+  if (typeof raw !== 'object' || raw === null) {
+    return { ...DEFAULT_HIHAT_PEDAL_CONFIG };
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    enabled:
+      typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_HIHAT_PEDAL_CONFIG.enabled,
+    sensitivity: isFiniteNumber(obj.sensitivity)
+      ? Math.round(clamp(obj.sensitivity, 1, 10))
+      : DEFAULT_HIHAT_PEDAL_CONFIG.sensitivity,
+  };
+}
+
 function resolveDefaultStorage(): StorageLike | null {
   try {
     return typeof localStorage !== 'undefined' ? localStorage : null;
@@ -120,7 +145,9 @@ export function loadPersistedState(storage?: StorageLike | null): PersistedState
     version: 1,
     calibration: { stick: null, foot: null },
     zones: cloneDefaultZones(),
+    hhPedalZone: cloneDefaultPedalZone(),
     kick: { ...DEFAULT_KICK_CONFIG },
+    hhPedal: { ...DEFAULT_HIHAT_PEDAL_CONFIG },
     soundEnabled: true,
   };
 
@@ -153,6 +180,19 @@ export function loadPersistedState(storage?: StorageLike | null): PersistedState
       ? (obj.zones as Record<string, unknown>)
       : {};
 
+  let kickZone = parseZone(rawZones.kick, DEFAULT_ZONES.kick);
+  if (
+    rawZones.hhPedal === undefined &&
+    obj.hhPedal === undefined &&
+    obj.hhPedalZone === undefined &&
+    kickZone.x === 0.26 &&
+    kickZone.y === 0.64 &&
+    kickZone.width === 0.48 &&
+    kickZone.height === 0.24
+  ) {
+    kickZone = { ...DEFAULT_ZONES.kick };
+  }
+
   return {
     version: 1,
     calibration: {
@@ -162,9 +202,11 @@ export function loadPersistedState(storage?: StorageLike | null): PersistedState
     zones: {
       hihat: parseZone(rawZones.hihat, DEFAULT_ZONES.hihat),
       snare: parseZone(rawZones.snare, DEFAULT_ZONES.snare),
-      kick: parseZone(rawZones.kick, DEFAULT_ZONES.kick),
+      kick: kickZone,
     },
+    hhPedalZone: parseZone(obj.hhPedalZone, DEFAULT_HH_PEDAL_ZONE),
     kick: parseKickConfig(obj.kick),
+    hhPedal: parseHiHatPedalConfig(obj.hhPedal),
     soundEnabled: typeof obj.soundEnabled === 'boolean' ? obj.soundEnabled : true,
   };
 }

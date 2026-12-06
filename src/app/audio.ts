@@ -14,7 +14,22 @@ function clamp(val: number, min: number, max: number): number {
 
 export function velocityToGain(intensity: number): number {
   if (!Number.isFinite(intensity)) return 0.85;
-  return clamp(0.55 + clamp(intensity, 0, 1) * 0.45, 0.55, 1.0);
+  return clamp(0.22 + Math.pow(clamp(intensity, 0, 1), 1.35) * 0.78, 0.22, 1.0);
+}
+
+interface ActiveHiHatVoice {
+  gain: GainNode;
+  nodes: AudioScheduledSourceNode[];
+}
+
+function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
+  const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+  const noiseBuffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const data = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuffer;
 }
 
 function getAudioContextCtor(): typeof AudioContext | null {
@@ -49,15 +64,8 @@ function playSynthFallback(
   }
 
   const duration = zone === 'snare' ? 0.13 : 0.055;
-  const sampleCount = Math.floor(ctx.sampleRate * duration);
-  const noiseBuffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-  const data = noiseBuffer.getChannelData(0);
-  for (let i = 0; i < sampleCount; i++) {
-    data[i] = Math.random() * 2 - 1;
-  }
-
   const noise = ctx.createBufferSource();
-  noise.buffer = noiseBuffer;
+  noise.buffer = createNoiseBuffer(ctx, duration);
   const filter = ctx.createBiquadFilter();
   filter.type = 'highpass';
   filter.frequency.value = zone === 'snare' ? 900 : 5200;
@@ -90,6 +98,7 @@ export class DrumAudioEngine {
   private buffers: Partial<Record<ZoneId, AudioBuffer>> = {};
   private loadStarted = false;
   private enabled: boolean;
+  private activeHiHatVoice: ActiveHiHatVoice | null = null;
 
   constructor(enabled = true) {
     this.enabled = enabled;
@@ -149,12 +158,170 @@ export class DrumAudioEngine {
     );
   }
 
-  play(zone: ZoneId, intensity = 0.85): void {
+  chokeHiHat(): void {
+    const voice = this.activeHiHatVoice;
+    if (!voice || !this.ctx) return;
+    this.activeHiHatVoice = null;
+
+    const now = this.ctx.currentTime;
+    const currentGain = Math.max(0.0001, voice.gain.gain.value);
+    voice.gain.gain.cancelScheduledValues(now);
+    voice.gain.gain.setValueAtTime(currentGain, now);
+    voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+
+    for (const node of voice.nodes) {
+      try {
+        node.stop(now + 0.02);
+      } catch {
+        // Ignore nodes that already stopped or were never started
+      }
+    }
+  }
+
+  private playHiHat(
+    ctx: AudioContext,
+    output: AudioNode,
+    gainLevel: number,
+    openness: number,
+  ): void {
+    this.chokeHiHat();
+
+    const now = ctx.currentTime;
+    const voiceGain = ctx.createGain();
+    voiceGain.connect(output);
+
+    const nodes: AudioScheduledSourceNode[] = [];
+    const buffer = this.buffers.hihat;
+
+    if (openness < 0.15) {
+      voiceGain.gain.setValueAtTime(Math.max(0.0001, gainLevel), now);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+      if (buffer) {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(voiceGain);
+        source.start(now);
+        source.stop(now + 0.11);
+        nodes.push(source);
+      } else {
+        const noise = ctx.createBufferSource();
+        noise.buffer = createNoiseBuffer(ctx, 0.11);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.value = 5200;
+        const burstGain = ctx.createGain();
+        burstGain.gain.value = 0.5;
+
+        noise.connect(filter);
+        filter.connect(burstGain);
+        burstGain.connect(voiceGain);
+        noise.start(now);
+        noise.stop(now + 0.11);
+        nodes.push(noise);
+      }
+    } else {
+      const openRatio = (openness - 0.15) / 0.85;
+      const sustainSec = 0.18 + openRatio * (0.72 - 0.18);
+      const stopAt = now + sustainSec + 0.02;
+
+      voiceGain.gain.setValueAtTime(Math.max(0.0001, gainLevel), now);
+      voiceGain.gain.exponentialRampToValueAtTime(
+        Math.max(0.0001, gainLevel * 0.55),
+        now + sustainSec * 0.25,
+      );
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + sustainSec);
+
+      if (buffer) {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(voiceGain);
+        source.start(now);
+        source.stop(stopAt);
+        nodes.push(source);
+      } else {
+        const attackNoise = ctx.createBufferSource();
+        attackNoise.buffer = createNoiseBuffer(ctx, 0.065);
+        const attackFilter = ctx.createBiquadFilter();
+        attackFilter.type = 'highpass';
+        attackFilter.frequency.value = 5400;
+        const attackGain = ctx.createGain();
+        attackGain.gain.setValueAtTime(0.45, now);
+        attackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+        attackNoise.connect(attackFilter);
+        attackFilter.connect(attackGain);
+        attackGain.connect(voiceGain);
+        attackNoise.start(now);
+        attackNoise.stop(now + 0.065);
+        nodes.push(attackNoise);
+      }
+
+      const washGain = ctx.createGain();
+      const washLevel = 0.16 + openRatio * 0.26;
+      washGain.gain.setValueAtTime(washLevel, now);
+      washGain.gain.exponentialRampToValueAtTime(
+        Math.max(0.01, washLevel * 0.25),
+        now + sustainSec,
+      );
+      washGain.connect(voiceGain);
+
+      const washNoise = ctx.createBufferSource();
+      washNoise.buffer = createNoiseBuffer(ctx, sustainSec + 0.03);
+      const washFilter = ctx.createBiquadFilter();
+      washFilter.type = 'highpass';
+      washFilter.frequency.value = 5800 - openRatio * 800;
+      washNoise.connect(washFilter);
+      washFilter.connect(washGain);
+      washNoise.start(now);
+      washNoise.stop(stopAt);
+      nodes.push(washNoise);
+
+      const shimmerFilter = ctx.createBiquadFilter();
+      shimmerFilter.type = 'bandpass';
+      shimmerFilter.frequency.value = 5000;
+      shimmerFilter.Q.value = 0.85;
+      const shimmerGain = ctx.createGain();
+      shimmerGain.gain.value = 0.28 + openRatio * 0.22;
+      shimmerFilter.connect(shimmerGain);
+      shimmerGain.connect(washGain);
+
+      for (const freq of [3610, 5430]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.connect(shimmerFilter);
+        osc.start(now);
+        osc.stop(stopAt);
+        nodes.push(osc);
+      }
+    }
+
+    const voice: ActiveHiHatVoice = { gain: voiceGain, nodes };
+    this.activeHiHatVoice = voice;
+    let remaining = nodes.length;
+    for (const node of nodes) {
+      node.addEventListener('ended', () => {
+        remaining--;
+        if (remaining <= 0 && this.activeHiHatVoice === voice) {
+          this.activeHiHatVoice = null;
+        }
+      });
+    }
+  }
+
+  play(zone: ZoneId, intensity = 0.85, options?: { openness?: number }): void {
     if (!this.enabled) return;
     this.unlock();
     if (!this.ctx || !this.compressor) return;
 
     const gainLevel = velocityToGain(intensity);
+    if (zone === 'hihat') {
+      const openness = clamp(options?.openness ?? 0, 0, 1);
+      this.playHiHat(this.ctx, this.compressor, gainLevel, openness);
+      return;
+    }
+
     const buffer = this.buffers[zone];
 
     if (buffer) {

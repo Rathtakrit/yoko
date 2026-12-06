@@ -316,6 +316,10 @@ body {
   border: 1px solid var(--border);
 }
 
+.segmented-row-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .seg-btn {
   padding: 6px 8px;
   border: none;
@@ -432,8 +436,8 @@ body {
 
 .controls-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .counters-row {
@@ -524,6 +528,22 @@ body {
 
 .btn-ghost {
   background: transparent;
+}
+
+.btn-control {
+  min-width: 0;
+  gap: 4px;
+  padding: 9px 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-control > span:not(.swatch) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .btn-control.is-active {

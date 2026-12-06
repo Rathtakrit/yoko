@@ -1,13 +1,14 @@
 import {
   hueDistance,
   type CalibrationConfig,
+  type HiHatPedalConfig,
   type HitEvent,
   type KickConfig,
   type KickMode,
   type ZoneId,
 } from '../core';
 
-export type UiMode = 'play' | 'pick-stick' | 'kick' | 'zones';
+export type UiMode = 'play' | 'pick-stick' | 'kick' | 'hh-pedal' | 'zones';
 
 export interface HudElements {
   buildVersion: HTMLElement;
@@ -26,6 +27,8 @@ export interface HudElements {
   modeHint: HTMLElement;
   kickModeRow: HTMLElement;
   kickModeButtons: HTMLButtonElement[];
+  hhPedalRow: HTMLElement;
+  hhPedalButtons: HTMLButtonElement[];
   sensitivityRow: HTMLElement;
   sensitivitySlider: HTMLInputElement;
   sensitivityValue: HTMLElement;
@@ -37,6 +40,8 @@ export interface HudElements {
   pickStickBtn: HTMLButtonElement;
   kickBtn: HTMLButtonElement;
   kickBtnLabel: HTMLElement;
+  hhPedalBtn: HTMLButtonElement;
+  hhPedalBtnLabel: HTMLElement;
   zonesBtn: HTMLButtonElement;
   stickSwatch: HTMLElement;
   footSwatch: HTMLElement;
@@ -95,6 +100,10 @@ export function queryHudElements(): HudElements {
     kickModeButtons: Array.from(
       document.querySelectorAll<HTMLButtonElement>('[data-kick-mode]'),
     ),
+    hhPedalRow: byId('hh-pedal-row'),
+    hhPedalButtons: Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-hh-pedal-enabled]'),
+    ),
     sensitivityRow: byId('sensitivity-row'),
     sensitivitySlider: byId('sensitivity-slider'),
     sensitivityValue: byId('sensitivity-value'),
@@ -106,6 +115,8 @@ export function queryHudElements(): HudElements {
     pickStickBtn: byId('pick-stick-btn'),
     kickBtn: byId('kick-btn'),
     kickBtnLabel: byId('kick-btn-label'),
+    hhPedalBtn: byId('hh-pedal-btn'),
+    hhPedalBtnLabel: byId('hh-pedal-btn-label'),
     zonesBtn: byId('zones-btn'),
     stickSwatch: byId('stick-swatch'),
     footSwatch: byId('foot-swatch'),
@@ -188,7 +199,10 @@ export class HudController {
     this.counts[hit.zone]++;
     this.syncCounters();
 
-    this.el.hitBannerZone.textContent = ZONE_LABELS[hit.zone];
+    this.el.hitBannerZone.textContent =
+      hit.zone === 'hihat' && (hit.openness ?? 0) >= 0.2
+        ? 'HI-HAT OPEN'
+        : ZONE_LABELS[hit.zone];
     this.el.hitBannerCount.textContent = `x${this.counts[hit.zone]}`;
     this.el.hitBanner.classList.remove('hidden', 'is-hihat', 'is-snare', 'is-kick');
     this.el.hitBanner.classList.add(`is-${hit.zone}`, 'is-pop');
@@ -241,9 +255,19 @@ export class HudController {
     this.el.kickBtnLabel.textContent = `Kick · ${KICK_MODE_NAMES[kickMode]}`;
   }
 
-  syncMode(mode: UiMode, calibration: CalibrationConfig, kick: KickConfig): void {
+  syncHiHatPedal(config: HiHatPedalConfig): void {
+    this.el.hhPedalBtnLabel.textContent = `HH · ${config.enabled ? 'On' : 'Off'}`;
+  }
+
+  syncMode(
+    mode: UiMode,
+    calibration: CalibrationConfig,
+    kick: KickConfig,
+    hhPedal: HiHatPedalConfig,
+  ): void {
     this.el.pickStickBtn.classList.toggle('is-active', mode === 'pick-stick');
     this.el.kickBtn.classList.toggle('is-active', mode === 'kick');
+    this.el.hhPedalBtn.classList.toggle('is-active', mode === 'hh-pedal');
     this.el.zonesBtn.classList.toggle('is-active', mode === 'zones');
 
     if (mode === 'play') {
@@ -254,6 +278,7 @@ export class HudController {
     this.el.modeToolbar.classList.remove('hidden');
     this.el.modeHint.classList.remove('is-warning');
     this.el.kickModeRow.classList.add('hidden');
+    this.el.hhPedalRow.classList.add('hidden');
     this.el.sensitivityRow.classList.add('hidden');
     this.el.toleranceRow.classList.add('hidden');
     this.el.modeSecondaryBtn.classList.add('hidden');
@@ -263,6 +288,28 @@ export class HudController {
       this.el.modeHint.textContent = 'Drag a pad to move it, or drag a corner to resize it.';
       this.el.modeSecondaryBtn.textContent = 'Reset Layout';
       this.el.modeSecondaryBtn.classList.remove('hidden');
+      return;
+    }
+
+    if (mode === 'hh-pedal') {
+      this.el.modeTitle.textContent = 'Hi-hat pedal';
+      this.el.hhPedalRow.classList.remove('hidden');
+      for (const btn of this.el.hhPedalButtons) {
+        const btnEnabled = btn.dataset.hhPedalEnabled === 'true';
+        btn.classList.toggle('is-active', btnEnabled === hhPedal.enabled);
+      }
+
+      if (hhPedal.enabled) {
+        this.el.modeHint.textContent =
+          'Place HH PEDAL over your left thigh. Lift to open hi-hat.';
+        this.el.sensitivityRow.classList.remove('hidden');
+        this.el.sensitivitySlider.value = String(hhPedal.sensitivity);
+        this.el.sensitivityValue.textContent = String(hhPedal.sensitivity);
+        this.el.modeSecondaryBtn.textContent = 'Set Closed';
+        this.el.modeSecondaryBtn.classList.remove('hidden');
+      } else {
+        this.el.modeHint.textContent = 'Pedal off — hi-hat stays crisp and closed.';
+      }
       return;
     }
 

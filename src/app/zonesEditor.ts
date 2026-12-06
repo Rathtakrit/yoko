@@ -1,17 +1,17 @@
-import type { HitZone, ZoneId } from '../core';
+import type { RectZone, StageZone, StageZoneId } from '../core';
 
 export type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se';
 
 export interface ActiveDrag {
   pointerId: number;
-  zoneId: ZoneId;
+  zoneId: StageZoneId;
   mode: DragMode;
   startX: number;
   startY: number;
-  initialZone: HitZone;
+  initialZone: StageZone;
 }
 
-const ZONE_ORDER: readonly ZoneId[] = ['kick', 'snare', 'hihat'];
+const ZONE_ORDER: readonly StageZoneId[] = ['hhPedal', 'kick', 'snare', 'hihat'];
 const HANDLE_RADIUS_PX = 24;
 const MIN_WIDTH = 0.14;
 const MIN_HEIGHT = 0.1;
@@ -20,13 +20,13 @@ function clamp(val: number, min: number, max: number): number {
   return val < min ? min : val > max ? max : val;
 }
 
-export function hitTestZoneHandle(
+export function hitTestZoneHandle<TMap extends Partial<Record<StageZoneId, RectZone>>>(
   px: number,
   py: number,
   width: number,
   height: number,
-  zones: Record<ZoneId, HitZone>,
-): { zoneId: ZoneId; mode: DragMode } | null {
+  zones: TMap,
+): { zoneId: keyof TMap & StageZoneId; mode: DragMode } | null {
   if (width <= 0 || height <= 0) return null;
 
   const rSq = HANDLE_RADIUS_PX * HANDLE_RADIUS_PX;
@@ -34,6 +34,7 @@ export function hitTestZoneHandle(
   // Test corner handles first so small zones remain resizable
   for (const id of ZONE_ORDER) {
     const z = zones[id];
+    if (!z) continue;
     const left = z.x * width;
     const right = (z.x + z.width) * width;
     const top = z.y * height;
@@ -58,30 +59,31 @@ export function hitTestZoneHandle(
       }
     }
     if (bestMode) {
-      return { zoneId: id, mode: bestMode };
+      return { zoneId: id as keyof TMap & StageZoneId, mode: bestMode };
     }
   }
 
   for (const id of ZONE_ORDER) {
     const z = zones[id];
+    if (!z) continue;
     const left = z.x * width;
     const right = (z.x + z.width) * width;
     const top = z.y * height;
     const bottom = (z.y + z.height) * height;
     if (px >= left && px <= right && py >= top && py <= bottom) {
-      return { zoneId: id, mode: 'move' };
+      return { zoneId: id as keyof TMap & StageZoneId, mode: 'move' };
     }
   }
 
   return null;
 }
 
-export function applyZoneDrag(
-  initial: HitZone,
+export function applyZoneDrag<TZone extends RectZone>(
+  initial: TZone,
   mode: DragMode,
   dxNorm: number,
   dyNorm: number,
-): HitZone {
+): TZone {
   if (mode === 'move') {
     const x = clamp(initial.x + dxNorm, 0, 1 - initial.width);
     const y = clamp(initial.y + dyNorm, 0, 1 - initial.height);
@@ -117,9 +119,9 @@ export function applyZoneDrag(
 
 export interface ZonesEditorCallbacks {
   getEnabled: () => boolean;
-  getZones: () => Record<ZoneId, HitZone>;
-  onChange: (zones: Record<ZoneId, HitZone>) => void;
-  onCommit: (zones: Record<ZoneId, HitZone>) => void;
+  getZones: () => Record<StageZoneId, StageZone>;
+  onChange: (zones: Record<StageZoneId, StageZone>) => void;
+  onCommit: (zones: Record<StageZoneId, StageZone>) => void;
 }
 
 export class ZonesEditor {
@@ -136,7 +138,7 @@ export class ZonesEditor {
     this.canvas.addEventListener('pointercancel', this.onPointerUp);
   }
 
-  get activeZoneId(): ZoneId | null {
+  get activeZoneId(): StageZoneId | null {
     return this.activeDrag?.zoneId ?? null;
   }
 
