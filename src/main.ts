@@ -293,7 +293,7 @@ els.recBtn.addEventListener('click', () => {
       hud.setRecordingState(false);
       const sec = (completed.durationMs / 1000).toFixed(1);
       hud.showRecordingReadyToast({
-        summary: `Saved ${sec}s · ${completed.frameCount} frames · ${completed.hitCount} hits`,
+        summary: `Ready to save · ${sec}s · ${completed.frameCount} frames · ${completed.hitCount} hits`,
         videoUrl: completed.videoUrl,
         videoFilename: completed.videoFilename,
         jsonUrl: completed.jsonUrl,

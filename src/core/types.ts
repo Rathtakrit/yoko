@@ -141,36 +141,36 @@ export const DEFAULT_HIHAT_PEDAL_CONFIG: HiHatPedalConfig = {
 export const DEFAULT_HH_PEDAL_ZONE: PedalZone = {
   id: 'hhPedal',
   label: 'HH PEDAL',
-  x: 0.06,
-  y: 0.64,
-  width: 0.38,
-  height: 0.24,
+  x: 0.22,
+  y: 0.7,
+  width: 0.22,
+  height: 0.18,
 };
 
 export const DEFAULT_ZONES: Record<ZoneId, HitZone> = {
   hihat: {
     id: 'hihat',
     label: 'HI-HAT',
-    x: 0.06,
-    y: 0.14,
-    width: 0.4,
-    height: 0.26,
+    x: 0.08,
+    y: 0.4,
+    width: 0.3,
+    height: 0.2,
   },
   snare: {
     id: 'snare',
     label: 'SNARE',
-    x: 0.54,
-    y: 0.14,
-    width: 0.4,
-    height: 0.26,
+    x: 0.4,
+    y: 0.48,
+    width: 0.32,
+    height: 0.18,
   },
   kick: {
     id: 'kick',
     label: 'KICK',
-    x: 0.5,
-    y: 0.64,
-    width: 0.44,
-    height: 0.24,
+    x: 0.56,
+    y: 0.7,
+    width: 0.22,
+    height: 0.18,
   },
 };
 

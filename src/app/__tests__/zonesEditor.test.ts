@@ -72,7 +72,7 @@ describe('zonesEditor geometry', () => {
     expect(resized.width).toBeCloseTo(p.width - 0.05, 4);
     expect(resized.height).toBeCloseTo(p.height - 0.04, 4);
 
-    const moved = applyZoneDrag(p, 'move', -0.2, 0.2);
+    const moved = applyZoneDrag(p, 'move', -1, 1);
     expect(moved.x).toBe(0);
     expect(moved.y).toBeCloseTo(1 - p.height, 4);
   });
