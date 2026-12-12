@@ -256,7 +256,7 @@ export class HudController {
   }
 
   syncHiHatPedal(config: HiHatPedalConfig): void {
-    this.el.hhPedalBtnLabel.textContent = `HH · ${config.enabled ? 'On' : 'Off'}`;
+    this.el.hhPedalBtnLabel.textContent = `Hi-hat · ${config.enabled ? 'On' : 'Off'}`;
   }
 
   syncMode(
@@ -265,10 +265,18 @@ export class HudController {
     kick: KickConfig,
     hhPedal: HiHatPedalConfig,
   ): void {
-    this.el.pickStickBtn.classList.toggle('is-active', mode === 'pick-stick');
-    this.el.kickBtn.classList.toggle('is-active', mode === 'kick');
-    this.el.hhPedalBtn.classList.toggle('is-active', mode === 'hh-pedal');
-    this.el.zonesBtn.classList.toggle('is-active', mode === 'zones');
+    const modeButtons: readonly [HTMLButtonElement, UiMode][] = [
+      [this.el.pickStickBtn, 'pick-stick'],
+      [this.el.kickBtn, 'kick'],
+      [this.el.hhPedalBtn, 'hh-pedal'],
+      [this.el.zonesBtn, 'zones'],
+    ];
+    for (const [button, buttonMode] of modeButtons) {
+      const active = mode === buttonMode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.setAttribute('aria-controls', 'mode-toolbar');
+    }
 
     if (mode === 'play') {
       this.el.modeToolbar.classList.add('hidden');
@@ -297,6 +305,7 @@ export class HudController {
       for (const btn of this.el.hhPedalButtons) {
         const btnEnabled = btn.dataset.hhPedalEnabled === 'true';
         btn.classList.toggle('is-active', btnEnabled === hhPedal.enabled);
+        btn.setAttribute('aria-pressed', String(btnEnabled === hhPedal.enabled));
       }
 
       if (hhPedal.enabled) {
@@ -334,6 +343,7 @@ export class HudController {
     this.el.kickModeRow.classList.remove('hidden');
     for (const btn of this.el.kickModeButtons) {
       btn.classList.toggle('is-active', btn.dataset.kickMode === kick.mode);
+      btn.setAttribute('aria-pressed', String(btn.dataset.kickMode === kick.mode));
     }
 
     if (kick.mode === 'color') {
@@ -374,7 +384,9 @@ export class HudController {
 
   setRecordingState(recording: boolean, elapsedMs = 0): void {
     this.el.recBtn.classList.toggle('is-recording', recording);
-    this.el.recLabel.textContent = recording ? formatDurationClock(elapsedMs) : 'REC';
+    this.el.recLabel.textContent = recording ? `Stop · ${formatDurationClock(elapsedMs)}` : 'Record';
+    this.el.recBtn.setAttribute('aria-label', recording ? 'Stop recording' : 'Start recording');
+    this.el.recBtn.setAttribute('aria-pressed', String(recording));
   }
 
   showRecordingReadyToast(opts: {

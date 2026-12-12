@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { HitDetector } from '../hitDetector';
 import { MarkerTrackManager } from '../stickAssociation';
-import { DEFAULT_ZONES, type BlobDetectionResult, type HitEvent } from '../types';
+import { type BlobDetectionResult, type HitEvent, type HitZone, type ZoneId } from '../types';
+
+const TEST_ZONES: Record<ZoneId, HitZone> = {
+  hihat: { id: 'hihat', label: 'HI-HAT', x: 0.06, y: 0.14, width: 0.4, height: 0.26 },
+  snare: { id: 'snare', label: 'SNARE', x: 0.54, y: 0.14, width: 0.4, height: 0.26 },
+  kick: { id: 'kick', label: 'KICK', x: 0.5, y: 0.64, width: 0.44, height: 0.24 },
+};
 
 function stepTrackingAndHits(
   tracks: MarkerTrackManager,
@@ -10,7 +16,7 @@ function stepTrackingAndHits(
   nowMs: number,
 ): HitEvent[] {
   const markers = tracks.update(detection, nowMs);
-  return detector.process(markers, DEFAULT_ZONES, nowMs);
+  return detector.process(markers, TEST_ZONES, nowMs);
 }
 
 describe('HitDetector + MarkerTrackManager', () => {
@@ -206,10 +212,10 @@ describe('HitDetector + MarkerTrackManager', () => {
     );
 
     expect(
-      detector.process(markers, DEFAULT_ZONES, 116, { enableColorKick: false }),
+      detector.process(markers, TEST_ZONES, 116, { enableColorKick: false }),
     ).toHaveLength(0);
     expect(
-      detector.process(markers, DEFAULT_ZONES, 116, { enableColorKick: true }),
+      detector.process(markers, TEST_ZONES, 116, { enableColorKick: true }),
     ).toHaveLength(1);
   });
 
@@ -404,7 +410,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       116,
     );
 
-    const hits = detector.process(markers, DEFAULT_ZONES, 116, {
+    const hits = detector.process(markers, TEST_ZONES, 116, {
       hihatOpenness: 0.7423,
     });
     expect(hits.map((h) => h.zone)).toEqual(['hihat', 'snare', 'kick']);
