@@ -2,179 +2,187 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#090b10" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f4ef" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>YOKO Drum Tracker</title>
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>YOKO · Air drum studio</title>
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" sizes="any" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" href="./dm-sans.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
-    <div id="app" class="app">
-      <header class="top-bar">
-        <div class="brand-group">
-          <span class="brand">YOKO</span>
-          <span id="build-version" class="build-pill">v0.2.0</span>
-        </div>
-
-        <div id="perf-hud" class="perf-hud" aria-live="polite">
-          <span class="perf-dot" aria-hidden="true"></span>
-          <span id="perf-text">-- fps · -- ms</span>
-        </div>
-
-        <div class="top-actions">
-          <button
-            id="sound-btn"
-            type="button"
-            class="icon-pill is-on"
-            aria-pressed="true"
-            title="Toggle drum audio"
-          >
-            <svg
-              id="sound-icon-on"
-              class="icon-svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            </svg>
-            <svg
-              id="sound-icon-off"
-              class="icon-svg hidden"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-              <line x1="23" y1="9" x2="17" y2="15"></line>
-              <line x1="17" y1="9" x2="23" y2="15"></line>
-            </svg>
-            <span>SFX</span>
+    <header class="top-bar">
+      <div class="top-inner">
+        <h1 class="brand">
+          <img src="./icon.svg" alt="" width="38" height="38" />
+          <span>YOKO</span>
+          <small>Air drum studio</small>
+        </h1>
+        <nav aria-label="Session tools">
+          <button id="guide-btn" type="button" aria-label="How to play" aria-haspopup="dialog">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2c-1 .7-1.5 1-1.5 2.2M12 17v.05"/></svg><span>How to play</span>
           </button>
-
-          <button
-            id="rec-btn"
-            type="button"
-            class="rec-btn"
-            disabled
-            title="Record local video and hit JSON"
-          >
-            <span class="rec-dot" aria-hidden="true"></span>
-            <span id="rec-label">REC</span>
+          <button id="sound-btn" type="button" aria-label="Drum sound" aria-pressed="true">
+            <svg class="icon" id="sound-icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 9H3v6h3l5 5zM15 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+            <svg class="icon" id="sound-icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 9H3v6h3l5 5zM16 10l5 5m0-5-5 5"/></svg>
+            <span id="sound-label">Sound on</span>
           </button>
+          <button id="rec-btn" type="button" disabled>
+            <span class="rec-dot"></span><span id="rec-label">Record</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="app" class="studio">
+      <section id="stage" class="stage" data-camera="idle" aria-label="Camera view">
+        <video id="camera-video" autoplay muted playsinline></video>
+        <canvas id="overlay-canvas" aria-label="Drum zones and tracked sticks"></canvas>
+        <div class="stage-status">
+          <span id="camera-status" role="status">Camera off</span>
+          <span id="perf-hud"><span id="perf-text"></span></span>
         </div>
-      </header>
-
-      <main id="stage" class="stage">
-        <video id="camera-video" class="camera-video" autoplay muted playsinline></video>
-        <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
-
+        <button id="stop-camera-btn" type="button" aria-label="Stop camera" title="Stop camera">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 2 20 20M8 5h6q2 0 2 2v3l5-3v10l-3-2M3 7v9q0 3 3 3h8q1 0 2-1"/></svg>
+        </button>
+        <div class="viewfinder" aria-hidden="true"></div>
+        <div class="welcome">
+          <img src="./snare.svg" alt="" width="360" height="240" />
+          <h2>Ready to play?</h2>
+          <p>Play air drums with your sticks and camera.</p>
+          <button id="start-camera-btn" class="primary" type="button">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg><span id="start-label">Start camera</span>
+          </button>
+          <small><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/></svg> Video stays on this device</small>
+        </div>
         <div id="hit-banner" class="hit-banner hidden" aria-live="polite">
-          <span id="hit-banner-zone">SNARE</span>
-          <span id="hit-banner-count">x0</span>
+          <span id="hit-banner-zone"></span><span id="hit-banner-count"></span>
         </div>
-
-        <div id="mode-toolbar" class="mode-toolbar hidden" role="region" aria-label="Editor controls">
-          <div class="mode-header">
-            <span id="mode-title" class="mode-title"></span>
-            <span id="mode-hint" class="mode-hint"></span>
-          </div>
-
-          <div id="kick-mode-row" class="segmented-row hidden" role="group" aria-label="Kick tracking mode">
-            <button type="button" class="seg-btn" data-kick-mode="stomp">Stomp</button>
-            <button type="button" class="seg-btn" data-kick-mode="shake">Shake</button>
-            <button type="button" class="seg-btn" data-kick-mode="color">Color</button>
-          </div>
-
-          <div id="sensitivity-row" class="slider-row hidden">
-            <label for="sensitivity-slider">
-              Sensitivity <span id="sensitivity-value">5</span>
-            </label>
-            <input id="sensitivity-slider" type="range" min="1" max="10" step="1" value="5" />
-          </div>
-
-          <div id="tolerance-row" class="slider-row hidden">
-            <label for="tolerance-slider">
-              Tolerance <span id="tolerance-value">18°</span>
-            </label>
-            <input id="tolerance-slider" type="range" min="6" max="45" step="1" value="18" />
-          </div>
-
-          <div class="mode-actions">
-            <button id="mode-secondary-btn" type="button" class="btn btn-sm btn-ghost hidden"></button>
-            <button id="mode-done-btn" type="button" class="btn btn-sm btn-primary">Done</button>
-          </div>
+        <div id="camera-error" class="camera-error hidden" role="alert">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 2 20 20M8 5h6q2 0 2 2v3l5-3v10l-3-2M3 7v9q0 3 3 3h8q1 0 2-1"/></svg>
+          <h2 id="camera-error-title"></h2>
+          <p id="camera-error-message"></p>
+          <button id="retry-camera-btn" type="button" class="primary">Retry camera</button>
         </div>
+      </section>
 
-        <div id="recording-toast" class="recording-toast hidden" role="status">
-          <span id="recording-summary" class="recording-summary"></span>
-          <div class="toast-actions">
-            <a id="download-video-link" class="btn btn-sm btn-primary" download>Save Video</a>
-            <a id="download-json-link" class="btn btn-sm btn-secondary" download>Save JSON</a>
-            <button id="dismiss-toast-btn" type="button" class="btn btn-sm btn-ghost" aria-label="Dismiss">
-              Close
+      <aside class="desk" aria-label="Session and kit">
+        <section class="panel session">
+          <header class="panel-title">
+            <h2>Session hits</h2>
+            <button id="reset-counts-btn" type="button" aria-label="Reset hit counts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3.5 10a8.5 8.5 0 1 1 .8 6"/></svg>Reset</button>
+          </header>
+          <div class="pads">
+            <button class="pad" type="button" data-preview="hihat" aria-label="Preview Hi-hat" aria-describedby="count-hihat">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./kit.svg#hihat"/></svg>
+              <strong id="count-hihat">0</strong>
+              <span>Hi-hat</span>
+            </button>
+            <button class="pad" type="button" data-preview="snare" aria-label="Preview Snare" aria-describedby="count-snare">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./kit.svg#snare"/></svg>
+              <strong id="count-snare">0</strong>
+              <span>Snare</span>
+            </button>
+            <button class="pad" type="button" data-preview="kick" aria-label="Preview Kick" aria-describedby="count-kick">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./kit.svg#kick"/></svg>
+              <strong id="count-kick">0</strong>
+              <span>Kick</span>
             </button>
           </div>
-        </div>
+          <button id="tracking-prompt" class="hidden" type="button">Pick a stick color to start tracking</button>
+          <p class="preview-hint"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9V7a4 4 0 0 1 8 0v1M10.5 14V7a1.5 1.5 0 0 1 3 0v4l4.5.5a2.5 2.5 0 0 1 2 3l-1 5a2 2 0 0 1-2 1.5h-6a3 3 0 0 1-2-1l-4-5a1.6 1.6 0 0 1 2-2.5l3.5 2Z"/></svg> <span id="preview-hint">Tap a drum to preview its sound</span></p>
+        </section>
 
-        <div id="camera-error" class="camera-error hidden" role="alert">
-          <div class="camera-error-card">
-            <h2 id="camera-error-title">Camera unavailable</h2>
-            <p id="camera-error-message"></p>
-            <button id="retry-camera-btn" type="button" class="btn btn-primary">Retry Camera</button>
+        <section class="panel kit">
+          <div class="settings">
+            <h2>Kit setup</h2>
+            <button id="pick-stick-btn" class="setting" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 21 14-16m2.5-2.7c-1.6-.3-3.8 2.2-2.6 3.2 1.2 1 3.8-2.9 2.6-3.2ZM20 21 6 5m-2.5-2.7c1.6-.3 3.8 2.2 2.6 3.2-1.2 1-3.8-2.9-2.6-3.2Z"/></svg>
+              <span>Stick color</span>
+              <span class="value"><span id="stick-swatch" class="swatch"></span><span id="stick-label">Pick color</span></span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button id="zones-btn" class="setting" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span>Hit zones</span>
+              <span class="value">Edit layout</span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button id="kick-btn" class="setting" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="8.5"/><circle cx="12" cy="11" r="2"/><path d="M12 13v8m-6-4-3 4m15-4 3 4"/></svg>
+              <span>Kick</span>
+              <span class="value"><span id="foot-swatch" class="swatch hidden"></span><span id="kick-btn-label">Stomp</span></span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
           </div>
-        </div>
-      </main>
+          <div id="mode-toolbar" class="mode-toolbar hidden" role="region" aria-label="Editor controls">
+            <div class="mode-header">
+              <h2 id="mode-title" class="mode-title" tabindex="-1"></h2>
+              <span id="sample-status" class="hidden">
+                <span id="sample-swatch" class="swatch is-calibrated"></span>
+                <span id="sample-label"></span>
+              </span>
+              <span id="mode-hint" class="mode-hint" role="status"></span>
+            </div>
 
-      <footer class="bottom-bar">
-        <div class="controls-row">
-          <button id="pick-stick-btn" type="button" class="btn btn-control">
-            <span id="stick-swatch" class="swatch" aria-hidden="true"></span>
-            <span>Stick</span>
-          </button>
-          <button id="kick-btn" type="button" class="btn btn-control">
-            <span id="foot-swatch" class="swatch hidden" aria-hidden="true"></span>
-            <span id="kick-btn-label">Kick · Stomp</span>
-          </button>
-          <button id="zones-btn" type="button" class="btn btn-control">
-            <span>Zones</span>
-          </button>
-        </div>
+            <div id="kick-mode-row" class="segmented-row hidden" role="group" aria-label="Kick tracking mode">
+              <button type="button" class="seg-btn" data-kick-mode="stomp">Stomp</button>
+              <button type="button" class="seg-btn" data-kick-mode="shake">Shake</button>
+              <button type="button" class="seg-btn" data-kick-mode="color">Color</button>
+            </div>
 
-        <div class="counters-row">
-          <div class="counters">
-            <span class="counter-pill counter-hihat">
-              <span class="counter-dot" aria-hidden="true"></span>
-              H <strong id="count-hihat">0</strong>
-            </span>
-            <span class="counter-pill counter-snare">
-              <span class="counter-dot" aria-hidden="true"></span>
-              S <strong id="count-snare">0</strong>
-            </span>
-            <span class="counter-pill counter-kick">
-              <span class="counter-dot" aria-hidden="true"></span>
-              K <strong id="count-kick">0</strong>
-            </span>
+            <div id="sensitivity-row" class="slider-row hidden">
+              <label for="sensitivity-slider">
+                Sensitivity <span id="sensitivity-value">5</span>
+              </label>
+              <input id="sensitivity-slider" type="range" min="1" max="10" step="1" value="5" />
+            </div>
+
+            <div id="tolerance-row" class="slider-row hidden">
+              <label for="tolerance-slider">
+                Tolerance <span id="tolerance-value">18°</span>
+              </label>
+              <input id="tolerance-slider" type="range" min="6" max="45" step="1" value="18" />
+            </div>
+
+            <div class="mode-actions">
+              <button id="mode-secondary-btn" type="button" class="ghost hidden"></button>
+              <button id="mode-done-btn" type="button" class="primary">Done</button>
+            </div>
           </div>
-          <button id="reset-counts-btn" type="button" class="btn btn-sm btn-ghost">Reset</button>
-        </div>
-      </footer>
-    </div>
+        </section>
+      </aside>
+    </main>
 
+    <dialog id="guide" aria-labelledby="guide-title">
+      <form method="dialog">
+        <header class="panel-title">
+          <h2 id="guide-title">How to play</h2>
+          <button class="close" aria-label="Close guide"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        </header>
+        <ol>
+          <li><strong>Get in frame</strong>Face the camera with your head near the top of the view and both knees visible.</li>
+          <li><strong>Pick a stick color</strong>Wrap both stick tips in the same bright tape. Start the camera, choose Stick color and tap a taped tip in the video.</li>
+          <li><strong>Line up the zones</strong>Choose Hit zones. Drag the hi-hat and snare where your sticks land. Use the corners to resize. Your layout saves on this device.</li>
+          <li><strong>Play the kick</strong>Drag the kick zone over your knee or foot. Stomp down to play, or choose Shake in the Kick settings.</li>
+        </ol>
+        <p>Record saves camera video and a separate file with hit data. Drum sounds and microphone audio are excluded.</p>
+        <button class="primary">Got it</button>
+        <small id="build-version"></small>
+      </form>
+    </dialog>
+
+    <dialog id="recording-toast" aria-labelledby="recording-title">
+      <header class="panel-title">
+        <h2 id="recording-title">Recording complete</h2>
+        <button id="dismiss-toast-btn" class="close" type="button" aria-label="Close recording"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </header>
+      <p id="recording-summary"></p>
+      <p>Check your downloads for the video and hit data. You can also save them here.</p>
+      <a id="download-video-link" class="primary" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>Save video</a>
+      <a id="download-json-link" class="ghost" download><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>Save hit data</a>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
