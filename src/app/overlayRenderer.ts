@@ -27,62 +27,111 @@ export interface OverlayRenderState {
   nowMs: number;
 }
 
-const ZONE_COLORS: Record<ZoneId, { rgb: string; hex: string }> = {
-  hihat: { rgb: '56, 189, 248', hex: '#38bdf8' },
-  snare: { rgb: '251, 146, 60', hex: '#fb923c' },
-  kick: { rgb: '52, 211, 153', hex: '#34d399' },
+const ZONE_COLORS: Record<ZoneId, string> = {
+  hihat: '#ffca55',
+  snare: '#ff7045',
+  kick: '#52d6b1',
 };
 
+const INK = '#171614';
 const ZONE_ORDER: readonly ZoneId[] = ['hihat', 'snare', 'kick'];
 const MARKER_ORDER: readonly ColorTrackerId[] = ['stick-0', 'stick-1', 'foot'];
 const FLASH_DURATION_MS = 220;
 const RETICLE_DURATION_MS = 450;
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  const radius = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
+function clamp(val: number, min: number, max: number): number {
+  return val < min ? min : val > max ? max : val;
 }
 
-function drawCornerBrackets(
+function drawLabel(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  len: number,
+  text: string,
+  centerX: number,
+  centerY: number,
+  maxWidth: number,
+  color: string,
 ): void {
-  const l = Math.min(len, w * 0.25, h * 0.25);
+  const fontSize = maxWidth < 75 ? 10 : 12;
+  ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
+  const width = Math.min(maxWidth, Math.ceil(ctx.measureText(text).width) + 16);
+  const height = fontSize + 9;
   ctx.beginPath();
-  // Top-left
-  ctx.moveTo(x, y + l);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x + l, y);
-  // Top-right
-  ctx.moveTo(x + w - l, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + l);
-  // Bottom-left
-  ctx.moveTo(x, y + h - l);
-  ctx.lineTo(x, y + h);
-  ctx.lineTo(x + l, y + h);
-  // Bottom-right
-  ctx.moveTo(x + w - l, y + h);
-  ctx.lineTo(x + w, y + h);
-  ctx.lineTo(x + w, y + h - l);
+  ctx.roundRect(centerX - width / 2, centerY - height / 2, width, height, 6);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#17161488';
   ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.fillText(text, centerX, centerY + 0.5, Math.max(1, width - 8));
+}
+
+function drawMeter(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  bottom: number,
+  width: number,
+  height: number,
+  level: number,
+  color: string,
+): void {
+  const showStatus = height >= 54 && width >= 54;
+  const meterWidth = Math.min(width - 12, 94);
+  const meterHeight = showStatus ? 24 : 7;
+  const left = centerX - meterWidth / 2;
+  const y = bottom - meterHeight - 5;
+  ctx.beginPath();
+  ctx.roundRect(left, y, meterWidth, meterHeight, 5);
+  ctx.fillStyle = '#171614da';
+  ctx.fill();
+
+  if (showStatus) {
+    ctx.font = '700 10px system-ui, sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, centerX, y + 8, meterWidth - 6);
+  }
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 3;
+  const trackY = y + meterHeight - (showStatus ? 5 : 3.5);
+  const trackWidth = meterWidth - 12;
+  ctx.beginPath();
+  ctx.moveTo(left + 6, trackY);
+  ctx.lineTo(left + 6 + trackWidth, trackY);
+  ctx.strokeStyle = '#ffffff44';
+  ctx.stroke();
+  if (level > 0) {
+    ctx.beginPath();
+    ctx.moveTo(left + 6, trackY);
+    ctx.lineTo(left + 6 + trackWidth * clamp(level, 0, 1), trackY);
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+}
+
+function drawEditCornerHandles(
+  ctx: CanvasRenderingContext2D,
+  zx: number,
+  zy: number,
+  zw: number,
+  zh: number,
+  hex: string,
+): void {
+  const corners: [number, number][] = [
+    [zx, zy],
+    [zx + zw, zy],
+    [zx, zy + zh],
+    [zx + zw, zy + zh],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = hex;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  }
 }
 
 export class OverlayRenderer {
@@ -114,109 +163,54 @@ export class OverlayRenderer {
     const h = this.cssHeight;
     ctx.clearRect(0, 0, w, h);
 
-    for (const zoneId of ZONE_ORDER) {
-      const zone = state.zones[zoneId];
-      const palette = ZONE_COLORS[zoneId];
-      const flashElapsed = state.nowMs - state.zoneFlashMs[zoneId];
-      const rawFlash =
-        flashElapsed >= 0 && flashElapsed < FLASH_DURATION_MS
-          ? 1 - flashElapsed / FLASH_DURATION_MS
-          : 0;
-      const flash = rawFlash * rawFlash;
-
-      const zx = zone.x * w;
-      const zy = zone.y * h;
-      const zw = zone.width * w;
-      const zh = zone.height * h;
+    for (const id of ZONE_ORDER) {
+      const zone = state.zones[id];
+      const color = ZONE_COLORS[id];
+      const x = zone.x * w;
+      const y = zone.y * h;
+      const width = zone.width * w;
+      const height = zone.height * h;
+      const centerX = x + width / 2;
+      const active = state.activeEditZoneId === id;
+      const elapsed = state.nowMs - state.zoneFlashMs[id];
+      const flash =
+        elapsed < 0 || state.editZones ? 0 : Math.max(0, 1 - elapsed / FLASH_DURATION_MS) ** 2;
+      const accent = flash > 0.35 ? '#fff' : color;
 
       ctx.save();
-      drawRoundedRect(ctx, zx, zy, zw, zh, 14);
-
-      if (flash > 0) {
-        const grad = ctx.createRadialGradient(
-          zx + zw * 0.5,
-          zy + zh * 0.5,
-          4,
-          zx + zw * 0.5,
-          zy + zh * 0.5,
-          Math.max(zw, zh) * 0.72,
-        );
-        grad.addColorStop(0, `rgba(${palette.rgb}, ${(0.22 + flash * 0.45).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${palette.rgb}, ${(0.08 + flash * 0.25).toFixed(3)})`);
-        ctx.fillStyle = grad;
-      } else {
-        ctx.fillStyle = `rgba(${palette.rgb}, 0.085)`;
-      }
-      ctx.fill();
-
-      if (flash > 0) {
-        ctx.shadowColor = palette.hex;
-        ctx.shadowBlur = 24 * flash;
-      }
-
-      ctx.lineWidth = state.editZones && state.activeEditZoneId === zoneId ? 2.5 : 1.5;
-      ctx.strokeStyle =
-        flash > 0.2
-          ? '#ffffff'
-          : `rgba(${palette.rgb}, ${(state.editZones ? 0.92 : 0.62).toFixed(2)})`;
-      if (state.editZones) {
-        ctx.setLineDash([6, 5]);
-      }
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.shadowBlur = 0;
-
-      if (!state.editZones && flash === 0) {
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = palette.hex;
-        drawCornerBrackets(ctx, zx + 1, zy + 1, zw - 2, zh - 2, 10);
-      }
-
-      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = flash > 0.3 ? '#ffffff' : palette.hex;
-      ctx.fillText(zone.label, zx + zw * 0.5, zy + Math.min(20, zh * 0.24));
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, state.editZones ? 4 : 12);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = (active ? 0.24 : 0.08) + flash * 0.52;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      if (state.editZones && !active) ctx.setLineDash([6, 4]);
+      ctx.lineWidth = active ? 5 : 3.5;
+      ctx.strokeStyle = '#17161488';
+      ctx.stroke();
+      ctx.lineWidth -= 1.75;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-      if (zoneId === 'kick' && state.kickMode !== 'color') {
-        const modeText = state.kickMode === 'stomp' ? 'STOMP' : 'SHAKE';
-        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'bottom';
-        ctx.fillStyle = 'rgba(209, 250, 229, 0.8)';
-        ctx.fillText(modeText, zx + zw - 10, zy + zh - 14);
-
-        const meterPad = 10;
-        const meterW = Math.max(0, zw - meterPad * 2);
-        const meterY = zy + zh - 9;
-        drawRoundedRect(ctx, zx + meterPad, meterY, meterW, 4, 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.fill();
-
-        const level = Math.max(0, Math.min(1, state.kickMotionLevel));
-        if (level > 0.01 && meterW > 0) {
-          drawRoundedRect(ctx, zx + meterPad, meterY, meterW * level, 4, 2);
-          ctx.fillStyle = level >= 0.9 ? '#ffffff' : palette.hex;
-          ctx.fill();
-        }
-      }
+      const labelY = state.editZones ? y + height / 2 : Math.max(11, y);
+      drawLabel(ctx, zone.label, centerX, labelY, width - 4, accent);
 
       if (state.editZones) {
-        const corners: [number, number][] = [
-          [zx, zy],
-          [zx + zw, zy],
-          [zx, zy + zh],
-          [zx + zw, zy + zh],
-        ];
-        for (const [cx, cy] of corners) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
-          ctx.fillStyle = palette.hex;
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = '#090b10';
-          ctx.stroke();
-        }
+        drawEditCornerHandles(ctx, x, y, width, height, color);
+      } else if (id === 'kick' && state.kickMode !== 'color' && height >= 31 && width > 30) {
+        drawMeter(
+          ctx,
+          state.kickMode.toUpperCase(),
+          centerX,
+          y + height,
+          width,
+          height,
+          state.kickMotionLevel,
+          color,
+        );
       }
       ctx.restore();
     }

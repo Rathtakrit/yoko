@@ -28,12 +28,12 @@ import { cloneDefaultZones, loadPersistedState, savePersistedState } from './app
 import { ZonesEditor } from './app/zonesEditor';
 
 const video = document.getElementById('camera-video') as HTMLVideoElement;
-const stage = document.getElementById('stage') as HTMLElement;
 const overlayCanvas = document.getElementById('overlay-canvas') as HTMLCanvasElement;
 
 logBuildVersion();
 
 const els = queryHudElements();
+const stage = els.stage;
 const hud = new HudController(els);
 const scanner = new FrameScanner();
 const blobTracker = new BlobTracker();
@@ -43,13 +43,13 @@ const kickMotion = new KickMotionDetector();
 const overlay = new OverlayRenderer();
 const recorder = new DatasetRecorder();
 
-let state = loadPersistedState();
+const state = loadPersistedState();
 const audio = new DrumAudioEngine(state.soundEnabled);
 
 let uiMode: UiMode = 'play';
 let activeStream: MediaStream | null = null;
 let latestScanImage: ImageData | null = null;
-let isStoppingRecording = false;
+let recordingState: 'idle' | 'capturing' | 'stopping' = 'idle';
 let latestMarkers = createInitialMarkers();
 let latestKickMotionLevel = 0;
 
@@ -61,34 +61,53 @@ const zoneFlashMs: Record<ZoneId, number> = {
 let pickReticle: PickReticle | null = null;
 let lastVideoTime = -1;
 let lastProcessedMs = -Infinity;
-let loopsStarted = false;
+let renderFrameId = 0;
+let videoFrameId: number | null = null;
 
 function persist(): void {
   savePersistedState(state);
 }
 
+function applyEditedZones(zones: typeof state.zones): void {
+  state.zones = zones;
+  if (!activeStream) drawOverlay(performance.now());
+}
+
 const zonesEditor = new ZonesEditor(overlayCanvas, {
   getEnabled: () => uiMode === 'zones',
   getZones: () => state.zones,
-  onChange: (zones) => {
-    state.zones = zones;
-  },
+  onChange: applyEditedZones,
   onCommit: (zones) => {
-    state.zones = zones;
+    applyEditedZones(zones);
     kickMotion.reset();
     persist();
   },
 });
 
-function setMode(next: UiMode): void {
+let lastSetting: HTMLButtonElement | null = null;
+
+function setMode(next: UiMode, trigger?: HTMLButtonElement): void {
+  if (trigger) lastSetting = trigger;
+  if (next === 'zones' && !activeStream && stage.dataset.camera === 'error') {
+    hud.setCameraView('idle');
+  }
   uiMode = next;
   zonesEditor.setEnabled(next === 'zones');
   hud.syncMode(uiMode, state.calibration, state.kick);
+  if (!activeStream && next === 'zones') drawOverlay(performance.now());
+  if (next === 'play') {
+    lastSetting?.focus({ preventScroll: true });
+    lastSetting = null;
+  } else {
+    els.modeTitle.focus({ preventScroll: true });
+    stage.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function resizeCanvas(): void {
   const rect = stage.getBoundingClientRect();
   overlay.resize(overlayCanvas, rect.width, rect.height);
+  if (!activeStream && uiMode === 'zones') drawOverlay(performance.now());
 }
 
 const resizeObserver = new ResizeObserver(resizeCanvas);
@@ -109,6 +128,18 @@ const unlockAudioOnce = () => {
 window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
 window.addEventListener('keydown', unlockAudioOnce, { once: true });
 
+els.guideBtn.addEventListener('click', () => els.guide.showModal());
+
+for (const pad of els.pads) {
+  pad.addEventListener('click', () => audio.play(pad.dataset.preview as ZoneId));
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && uiMode !== 'play' && !document.querySelector('dialog[open]')) {
+    setMode('play');
+  }
+});
+
 els.soundBtn.addEventListener('click', () => {
   state.soundEnabled = !state.soundEnabled;
   audio.setEnabled(state.soundEnabled);
@@ -116,17 +147,10 @@ els.soundBtn.addEventListener('click', () => {
   persist();
 });
 
-els.pickStickBtn.addEventListener('click', () => {
-  setMode(uiMode === 'pick-stick' ? 'play' : 'pick-stick');
-});
-
-els.kickBtn.addEventListener('click', () => {
-  setMode(uiMode === 'kick' ? 'play' : 'kick');
-});
-
-els.zonesBtn.addEventListener('click', () => {
-  setMode(uiMode === 'zones' ? 'play' : 'zones');
-});
+els.trackingPrompt.addEventListener('click', () => setMode('pick-stick', els.pickStickBtn));
+els.pickStickBtn.addEventListener('click', () => setMode('pick-stick', els.pickStickBtn));
+els.kickBtn.addEventListener('click', () => setMode('kick', els.kickBtn));
+els.zonesBtn.addEventListener('click', () => setMode('zones', els.zonesBtn));
 
 els.modeDoneBtn.addEventListener('click', () => {
   setMode('play');
@@ -174,6 +198,7 @@ els.modeSecondaryBtn.addEventListener('click', () => {
 
   if (uiMode === 'zones') {
     state.zones = cloneDefaultZones();
+    if (!activeStream) drawOverlay(performance.now());
     kickMotion.reset();
     persist();
   }
@@ -197,9 +222,9 @@ els.toleranceSlider.addEventListener('input', () => {
 });
 
 els.recBtn.addEventListener('click', () => {
-  if (!activeStream || !DatasetRecorder.isSupported() || isStoppingRecording) return;
+  if (!activeStream || !DatasetRecorder.isSupported() || recordingState === 'stopping') return;
 
-  if (!recorder.isRecording) {
+  if (recordingState === 'idle') {
     hud.hideRecordingToast();
     const rect = stage.getBoundingClientRect();
     const crop = computeCoverCropRect(
@@ -222,18 +247,24 @@ els.recBtn.addEventListener('click', () => {
       state.zones,
       state.kick,
     );
+    recordingState = 'capturing';
     hud.setRecordingState(true, 0);
     return;
   }
 
-  isStoppingRecording = true;
+  finishRecording();
+});
+
+function finishRecording(): void {
+  if (recordingState !== 'capturing') return;
+  recordingState = 'stopping';
   void recorder
     .stop()
     .then((completed) => {
       hud.setRecordingState(false);
       const sec = (completed.durationMs / 1000).toFixed(1);
       hud.showRecordingReadyToast({
-        summary: `Saved ${sec}s · ${completed.frameCount} frames · ${completed.hitCount} hits`,
+        summary: `${sec}s · ${completed.frameCount} frames · ${completed.hitCount} hits`,
         videoUrl: completed.videoUrl,
         videoFilename: completed.videoFilename,
         jsonUrl: completed.jsonUrl,
@@ -241,9 +272,9 @@ els.recBtn.addEventListener('click', () => {
       });
     })
     .finally(() => {
-      isStoppingRecording = false;
+      recordingState = 'idle';
     });
-});
+}
 
 overlayCanvas.addEventListener('pointerdown', (ev: PointerEvent) => {
   const role: ColorRole | null =
@@ -313,6 +344,11 @@ function processVideoFrame(nowMs: number): void {
     state.calibration,
   );
   latestMarkers = trackManager.update(detection, nowMs);
+  if (state.calibration.stick) {
+    hud.showStickCount(
+      Number(latestMarkers['stick-0'].visible) + Number(latestMarkers['stick-1'].visible),
+    );
+  }
 
   const hits: HitEvent[] =
     uiMode !== 'zones'
@@ -347,25 +383,33 @@ function processVideoFrame(nowMs: number): void {
   hud.recordFramePerf(nowMs, elapsed);
 }
 
+function drawOverlay(now: number): void {
+  overlay.render(overlayCanvas, {
+    zones: state.zones,
+    zoneFlashMs,
+    markers: latestMarkers,
+    calibration: state.calibration,
+    kickMode: state.kick.mode,
+    kickMotionLevel: latestKickMotionLevel,
+    editZones: uiMode === 'zones',
+    activeEditZoneId: zonesEditor.activeZoneId,
+    pickReticle,
+    nowMs: now,
+  });
+}
+
 function startLoops(): void {
-  if (loopsStarted) return;
-  loopsStarted = true;
-
-  const rvfcVideo = video as HTMLVideoElement & {
-    requestVideoFrameCallback?: (cb: (now: number) => void) => number;
-  };
-
-  if (typeof rvfcVideo.requestVideoFrameCallback === 'function') {
+  if (typeof video.requestVideoFrameCallback === 'function') {
     const onVideoFrame = (now: number) => {
       processVideoFrame(now);
-      rvfcVideo.requestVideoFrameCallback?.(onVideoFrame);
+      videoFrameId = video.requestVideoFrameCallback(onVideoFrame);
     };
-    rvfcVideo.requestVideoFrameCallback(onVideoFrame);
+    videoFrameId = video.requestVideoFrameCallback(onVideoFrame);
   }
 
   const renderTick = (now: number) => {
     if (
-      typeof rvfcVideo.requestVideoFrameCallback !== 'function' &&
+      typeof video.requestVideoFrameCallback !== 'function' &&
       video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
       (video.currentTime !== lastVideoTime || now - lastProcessedMs > 40)
     ) {
@@ -379,24 +423,14 @@ function startLoops(): void {
 
     hud.tickBannerFade(now);
 
-    overlay.render(overlayCanvas, {
-      zones: state.zones,
-      zoneFlashMs,
-      markers: latestMarkers,
-      calibration: state.calibration,
-      kickMode: state.kick.mode,
-      kickMotionLevel: latestKickMotionLevel,
-      editZones: uiMode === 'zones',
-      activeEditZoneId: zonesEditor.activeZoneId,
-      pickReticle,
-      nowMs: now,
-    });
-    requestAnimationFrame(renderTick);
+    drawOverlay(now);
+    renderFrameId = requestAnimationFrame(renderTick);
   };
-  requestAnimationFrame(renderTick);
+  renderFrameId = requestAnimationFrame(renderTick);
 }
 
 async function initCamera(): Promise<void> {
+  hud.setCameraView('starting');
   const result = await startFrontCamera(video);
   if (!result.ok) {
     activeStream = null;
@@ -405,13 +439,40 @@ async function initCamera(): Promise<void> {
     return;
   }
   activeStream = result.stream;
+  activeStream.getVideoTracks()[0].addEventListener('ended', () => {
+    if (activeStream !== result.stream) return;
+    finishRecording();
+    stopCamera();
+    hud.showCameraError('Camera disconnected', 'Reconnect your camera and try again.');
+    els.retryCameraBtn.focus();
+  }, { once: true });
   hud.markCameraStarted(performance.now());
+  hud.syncMode(uiMode, state.calibration, state.kick);
   hud.setRecorderAvailable(DatasetRecorder.isSupported());
   startLoops();
 }
 
-els.retryCameraBtn.addEventListener('click', () => {
-  void initCamera();
-});
+els.startCamera.addEventListener('click', initCamera);
+els.retryCameraBtn.addEventListener('click', initCamera);
+els.stopCamera.addEventListener('click', stopCamera);
 
-void initCamera();
+function stopCamera(): void {
+  cancelAnimationFrame(renderFrameId);
+  if (videoFrameId !== null) video.cancelVideoFrameCallback(videoFrameId);
+  activeStream?.getTracks().forEach((track) => track.stop());
+  video.srcObject = null;
+  activeStream = null;
+  latestScanImage = null;
+  trackManager.reset();
+  latestMarkers = createInitialMarkers();
+  pickReticle = null;
+  latestKickMotionLevel = 0;
+  lastVideoTime = -1;
+  hitDetector.reset();
+  kickMotion.reset();
+  hud.setCameraView('idle');
+  hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
+  hud.setRecorderAvailable(false);
+  setMode('play');
+  els.startCamera.focus();
+}

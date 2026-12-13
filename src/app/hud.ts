@@ -43,12 +43,27 @@ export interface HudElements {
   countHihat: HTMLElement;
   countSnare: HTMLElement;
   countKick: HTMLElement;
+  pads: HTMLButtonElement[];
   resetCountsBtn: HTMLButtonElement;
-  recordingToast: HTMLElement;
+  recordingToast: HTMLDialogElement;
   recordingSummary: HTMLElement;
   downloadVideoLink: HTMLAnchorElement;
   downloadJsonLink: HTMLAnchorElement;
   dismissToastBtn: HTMLButtonElement;
+  soundLabel: HTMLElement;
+  previewHint: HTMLElement;
+  trackingPrompt: HTMLButtonElement;
+  stickLabel: HTMLElement;
+  sampleStatus: HTMLElement;
+  sampleSwatch: HTMLElement;
+  sampleLabel: HTMLElement;
+  cameraStatus: HTMLElement;
+  stage: HTMLElement;
+  startCamera: HTMLButtonElement;
+  startLabel: HTMLElement;
+  stopCamera: HTMLButtonElement;
+  guide: HTMLDialogElement;
+  guideBtn: HTMLButtonElement;
   cameraError: HTMLElement;
   cameraErrorTitle: HTMLElement;
   cameraErrorMessage: HTMLElement;
@@ -112,12 +127,27 @@ export function queryHudElements(): HudElements {
     countHihat: byId('count-hihat'),
     countSnare: byId('count-snare'),
     countKick: byId('count-kick'),
+    pads: Array.from(document.querySelectorAll<HTMLButtonElement>('[data-preview]')),
     resetCountsBtn: byId('reset-counts-btn'),
     recordingToast: byId('recording-toast'),
     recordingSummary: byId('recording-summary'),
     downloadVideoLink: byId('download-video-link'),
     downloadJsonLink: byId('download-json-link'),
     dismissToastBtn: byId('dismiss-toast-btn'),
+    soundLabel: byId('sound-label'),
+    previewHint: byId('preview-hint'),
+    trackingPrompt: byId('tracking-prompt'),
+    stickLabel: byId('stick-label'),
+    sampleStatus: byId('sample-status'),
+    sampleSwatch: byId('sample-swatch'),
+    sampleLabel: byId('sample-label'),
+    cameraStatus: byId('camera-status'),
+    stage: byId('stage'),
+    startCamera: byId('start-camera-btn'),
+    startLabel: byId('start-label'),
+    stopCamera: byId('stop-camera-btn'),
+    guide: byId('guide'),
+    guideBtn: byId('guide-btn'),
     cameraError: byId('camera-error'),
     cameraErrorTitle: byId('camera-error-title'),
     cameraErrorMessage: byId('camera-error-message'),
@@ -148,22 +178,41 @@ export class HudController {
   }
 
   syncSoundEnabled(enabled: boolean): void {
-    this.el.soundBtn.classList.toggle('is-on', enabled);
+    this.el.soundLabel.textContent = enabled ? 'Sound on' : 'Sound off';
+    this.el.previewHint.textContent = enabled
+      ? 'Tap a drum to preview its sound'
+      : 'Turn on sound to preview drums';
+    for (const pad of this.el.pads) pad.disabled = !enabled;
     this.el.soundBtn.setAttribute('aria-pressed', String(enabled));
     this.el.soundIconOn.classList.toggle('hidden', !enabled);
     this.el.soundIconOff.classList.toggle('hidden', enabled);
   }
 
+  setCameraView(view: 'idle' | 'starting' | 'live' | 'error'): void {
+    this.el.stage.dataset.camera = view;
+    this.el.cameraStatus.textContent = {
+      idle: 'Camera off',
+      starting: 'Connecting',
+      live: 'Live',
+      error: 'Camera off',
+    }[view];
+    this.el.startCamera.disabled = view === 'starting';
+    this.el.startLabel.textContent = view === 'starting' ? 'Starting…' : 'Start camera';
+    this.el.cameraError.classList.toggle('hidden', view !== 'error');
+    this.el.perfText.textContent = '';
+    this.el.hitBanner.classList.add('hidden');
+  }
+
   markCameraStarted(nowMs: number): void {
     this.cameraStartedAtMs = nowMs;
     this.frameTimestamps.length = 0;
-    this.el.cameraError.classList.add('hidden');
+    this.setCameraView('live');
   }
 
   showCameraError(title: string, message: string): void {
     this.el.cameraErrorTitle.textContent = title;
     this.el.cameraErrorMessage.textContent = message;
-    this.el.cameraError.classList.remove('hidden');
+    this.setCameraView('error');
   }
 
   recordFramePerf(nowMs: number, processMs: number): void {
@@ -189,7 +238,7 @@ export class HudController {
     this.syncCounters();
 
     this.el.hitBannerZone.textContent = ZONE_LABELS[hit.zone];
-    this.el.hitBannerCount.textContent = `x${this.counts[hit.zone]}`;
+    this.el.hitBannerCount.textContent = `×${this.counts[hit.zone]}`;
     this.el.hitBanner.classList.remove('hidden', 'is-hihat', 'is-snare', 'is-kick');
     this.el.hitBanner.classList.add(`is-${hit.zone}`, 'is-pop');
     this.lastBannerAtMs = hit.timestampMs;
@@ -220,9 +269,13 @@ export class HudController {
   }
 
   private syncCounters(): void {
-    this.el.countHihat.textContent = String(this.counts.hihat);
-    this.el.countSnare.textContent = String(this.counts.snare);
-    this.el.countKick.textContent = String(this.counts.kick);
+    const update = (counter: HTMLElement, count: number) => {
+      counter.textContent = String(count);
+      counter.classList.toggle('many-hits', count >= 1000);
+    };
+    update(this.el.countHihat, this.counts.hihat);
+    update(this.el.countSnare, this.counts.snare);
+    update(this.el.countKick, this.counts.kick);
   }
 
   syncCalibrationSwatches(calibration: CalibrationConfig, kickMode: KickMode): void {
@@ -238,19 +291,50 @@ export class HudController {
     updateSwatch(this.el.stickSwatch, calibration.stick?.sampleHex ?? null);
     updateSwatch(this.el.footSwatch, calibration.foot?.sampleHex ?? null);
     this.el.footSwatch.classList.toggle('hidden', kickMode !== 'color');
-    this.el.kickBtnLabel.textContent = `Kick · ${KICK_MODE_NAMES[kickMode]}`;
+    this.el.stickLabel.textContent = calibration.stick ? 'Change' : 'Pick color';
+    this.el.kickBtnLabel.textContent = KICK_MODE_NAMES[kickMode];
+  }
+
+  showStickCount(count: number): void {
+    const label = count === 1 ? '1 stick visible' : `${count} sticks visible`;
+    if (this.el.stickLabel.textContent === label) return;
+    this.el.stickLabel.textContent = label;
+    if (this.el.stage.dataset.mode === 'pick-stick') this.el.sampleLabel.textContent = label;
   }
 
   syncMode(mode: UiMode, calibration: CalibrationConfig, kick: KickConfig): void {
-    this.el.pickStickBtn.classList.toggle('is-active', mode === 'pick-stick');
-    this.el.kickBtn.classList.toggle('is-active', mode === 'kick');
-    this.el.zonesBtn.classList.toggle('is-active', mode === 'zones');
+    this.el.stage.dataset.mode = mode;
+    const modeButtons: readonly [HTMLButtonElement, UiMode][] = [
+      [this.el.pickStickBtn, 'pick-stick'],
+      [this.el.kickBtn, 'kick'],
+      [this.el.zonesBtn, 'zones'],
+    ];
+    for (const [button, buttonMode] of modeButtons) {
+      const active = mode === buttonMode;
+      button.setAttribute('aria-expanded', String(active));
+      button.setAttribute('aria-controls', 'mode-toolbar');
+    }
 
+    const live = this.el.stage.dataset.camera === 'live';
+    this.el.trackingPrompt.classList.toggle('hidden', !live || mode !== 'play' || !!calibration.stick);
     if (mode === 'play') {
       this.el.modeToolbar.classList.add('hidden');
       return;
     }
 
+    const sample =
+      mode === 'pick-stick'
+        ? calibration.stick
+        : mode === 'kick' && kick.mode === 'color'
+          ? calibration.foot
+          : null;
+    this.el.sampleStatus.classList.toggle('hidden', !sample);
+    if (sample) {
+      this.el.sampleSwatch.style.background = sample.sampleHex;
+      this.el.sampleLabel.textContent = mode === 'pick-stick' && live
+        ? this.el.stickLabel.textContent
+        : 'Selected color';
+    }
     this.el.modeToolbar.classList.remove('hidden');
     this.el.modeHint.classList.remove('is-warning');
     this.el.kickModeRow.classList.add('hidden');
@@ -260,17 +344,19 @@ export class HudController {
 
     if (mode === 'zones') {
       this.el.modeTitle.textContent = 'Edit hit zones';
-      this.el.modeHint.textContent = 'Drag a pad to move it, or drag a corner to resize it.';
-      this.el.modeSecondaryBtn.textContent = 'Reset Layout';
+      this.el.modeHint.textContent = 'Drag a zone to move it or a corner to resize it. Changes save automatically.';
+      this.el.modeSecondaryBtn.textContent = 'Reset layout';
       this.el.modeSecondaryBtn.classList.remove('hidden');
       return;
     }
 
     if (mode === 'pick-stick') {
-      this.el.modeTitle.textContent = 'Pick stick tape';
-      this.el.modeHint.textContent = calibration.stick
-        ? 'Tap video to sample again, or adjust tolerance.'
-        : 'Tap your colored tape in the video feed.';
+      this.el.modeTitle.textContent = 'Stick color';
+      this.el.modeHint.textContent = !live
+        ? 'Wrap both tips in the same bright tape. Start the camera to pick that color.'
+        : calibration.stick
+          ? 'Tap a tip to sample again. Increase tolerance if a stick disappears.'
+          : 'Tap the bright tape on a stick tip in the camera view.';
 
       if (calibration.stick) {
         this.el.toleranceRow.classList.remove('hidden');
@@ -282,11 +368,11 @@ export class HudController {
       return;
     }
 
-    // mode === 'kick'
     this.el.modeTitle.textContent = 'Kick tracking';
     this.el.kickModeRow.classList.remove('hidden');
     for (const btn of this.el.kickModeButtons) {
       btn.classList.toggle('is-active', btn.dataset.kickMode === kick.mode);
+      btn.setAttribute('aria-pressed', String(btn.dataset.kickMode === kick.mode));
     }
 
     if (kick.mode === 'color') {
@@ -295,14 +381,16 @@ export class HudController {
         calibration.foot !== null &&
         hueDistance(calibration.stick.hueCenter, calibration.foot.hueCenter) < 20;
 
-      if (colorsTooClose) {
+      if (!live) {
+        this.el.modeHint.textContent = 'Start the camera to sample the tape on your foot.';
+      } else if (colorsTooClose) {
         this.el.modeHint.textContent =
-          'Stick and foot colors are close. Pick a brighter tape color.';
+          'Stick and foot colors are close. Use two different tape colors.';
         this.el.modeHint.classList.add('is-warning');
       } else {
         this.el.modeHint.textContent = calibration.foot
           ? 'Tap video to sample again, or adjust tolerance.'
-          : 'Tap your colored tape in the video feed.';
+          : 'Tap the tape on your foot in the camera view.';
       }
 
       if (calibration.foot) {
@@ -315,7 +403,8 @@ export class HudController {
       return;
     }
 
-    this.el.modeHint.textContent = 'Place KICK over your thigh, knee, or foot.';
+    const motion = kick.mode === 'stomp' ? 'Stomp down' : 'Shake your leg';
+    this.el.modeHint.textContent = `Place the kick zone over your right knee or foot. ${motion} to play.`;
     this.el.sensitivityRow.classList.remove('hidden');
     this.el.sensitivitySlider.value = String(kick.sensitivity);
     this.el.sensitivityValue.textContent = String(kick.sensitivity);
@@ -323,11 +412,21 @@ export class HudController {
 
   setRecorderAvailable(available: boolean): void {
     this.el.recBtn.disabled = !available;
+    this.el.recBtn.title = available
+      ? 'Record video and hit data'
+      : this.el.stage.dataset.camera === 'live'
+        ? 'Recording is unavailable in this browser'
+        : 'Start the camera to record';
   }
 
   setRecordingState(recording: boolean, elapsedMs = 0): void {
+    const label = recording ? `Stop · ${formatDurationClock(elapsedMs)}` : 'Record';
+    if (this.el.recLabel.textContent === label) return;
+    this.el.stopCamera.disabled = recording;
     this.el.recBtn.classList.toggle('is-recording', recording);
-    this.el.recLabel.textContent = recording ? formatDurationClock(elapsedMs) : 'REC';
+    this.el.recLabel.textContent = label;
+    this.el.recBtn.setAttribute('aria-label', recording ? 'Stop recording' : 'Start recording');
+    this.el.recBtn.setAttribute('aria-pressed', String(recording));
   }
 
   showRecordingReadyToast(opts: {
@@ -342,10 +441,10 @@ export class HudController {
     this.el.downloadVideoLink.download = opts.videoFilename;
     this.el.downloadJsonLink.href = opts.jsonUrl;
     this.el.downloadJsonLink.download = opts.jsonFilename;
-    this.el.recordingToast.classList.remove('hidden');
+    this.el.recordingToast.showModal();
   }
 
   hideRecordingToast(): void {
-    this.el.recordingToast.classList.add('hidden');
+    this.el.recordingToast.close();
   }
 }

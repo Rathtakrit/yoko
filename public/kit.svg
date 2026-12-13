@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="hihat" viewBox="0 0 24 24">
+    <path d="M12 3v3M3 9l9-3 9 3H3Zm0 4h18m-9 0v8"/>
+  </symbol>
+  <symbol id="snare" viewBox="0 0 24 24">
+    <ellipse cx="12" cy="8" rx="9" ry="3"/>
+    <path d="M3 8v8a9 3 0 0 0 18 0V8M8 11v7m8-7v7"/>
+  </symbol>
+  <symbol id="kick" viewBox="0 0 24 24">
+    <circle cx="12" cy="11" r="8"/>
+    <path d="m6 17-3 4m15-4 3 4"/>
+    <circle cx="12" cy="11" r="1.75" fill="currentColor" stroke="none"/>
+  </symbol>
+</svg>
