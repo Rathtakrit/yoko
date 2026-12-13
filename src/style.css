@@ -315,7 +315,7 @@ nav button { padding: 0 16px; white-space: nowrap; }
 .pad[data-preview="hihat"] { --pad: #fff3ce; }
 .pad[data-preview="snare"] { --pad: #ffe4d9; }
 .pad[data-preview="kick"] { --pad: #d9f4e9; }
-.pad svg { width: clamp(42px, 6.5dvh, 62px); margin-bottom: 5px; }
+.pad svg { width: clamp(30px, 4.5dvh, 40px); height: auto; margin-bottom: 8px; stroke-width: 1.65; }
 .pad strong {
   font-size: clamp(30px, 4.6dvh, 46px);
   letter-spacing: -.05em;
@@ -467,7 +467,7 @@ dialog .primary, dialog .ghost { width: 100%; margin-top: 10px; }
     padding: 9px 0;
     border-radius: 12px;
   }
-  .pad svg { width: 36px; margin: 0; }
+  .pad svg { width: 26px; margin: 0; }
   .pad span { grid-column: 1 / -1; font-size: 12px; }
 
   .pad strong { font-size: 25px; }
@@ -533,7 +533,7 @@ dialog .primary, dialog .ghost { width: 100%; margin-top: 10px; }
   #rec-btn { padding-inline: 9px; }
   nav { gap: 0; }
   .setting { gap: 0 5px; font-size: 13px; }
-  .pad svg { width: 30px; }
+  .pad svg { width: 22px; }
   .pad strong { font-size: 22px; }
 }
 
@@ -563,7 +563,7 @@ dialog .primary, dialog .ghost { width: 100%; margin-top: 10px; }
   .session .panel-title { height: 25px; }
   .pads { margin: 0; gap: 6px; }
   .pad { display: grid; grid-template-columns: auto auto; gap: 0 5px; padding-block: 7px; }
-  .pad svg { width: 29px; margin: 0; }
+  .pad svg { width: 22px; margin: 0; }
   .pad strong { font-size: 21px; }
   .pad span { grid-column: 1 / -1; font-size: 12px; }
   .preview-hint { font-size: 12px; }
@@ -585,7 +585,7 @@ dialog .primary, dialog .ghost { width: 100%; margin-top: 10px; }
   .settings { grid-template-rows: auto repeat(2, 45px); }
   .settings h2 { margin-bottom: 4px; }
   .pad { padding-block: 5px; }
-  .pad svg { width: 30px; }
+  .pad svg { width: 22px; }
   .setting { padding-block: 2px; }
   .panel h2 { font-size: 17px; }
   .preview-hint { font-size: 11px; }

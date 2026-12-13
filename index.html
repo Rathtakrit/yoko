@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#f5f4ef" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>YOKO · Air drum studio</title>
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" sizes="any" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preload" href="./dm-sans.woff2" as="font" type="font/woff2" crossorigin />
   </head>
@@ -47,7 +48,7 @@
         </button>
         <div class="viewfinder" aria-hidden="true"></div>
         <div class="welcome">
-          <img src="./snare.webp" alt="" width="1020" height="680" />
+          <img src="./snare.svg" alt="" width="360" height="240" />
           <h2>Ready to play?</h2>
           <p>Play air drums with your sticks and camera.</p>
           <button id="start-camera-btn" class="primary" type="button">
@@ -74,17 +75,17 @@
           </header>
           <div class="pads">
             <button class="pad" type="button" data-preview="hihat" aria-label="Preview Hi-hat" aria-describedby="count-hihat">
-              <svg viewBox="0 0 64 56" aria-hidden="true"><use href="./kit.svg#hihat"/></svg>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./kit.svg#hihat"/></svg>
               <strong id="count-hihat">0</strong>
               <span>Hi-hat</span>
             </button>
             <button class="pad" type="button" data-preview="snare" aria-label="Preview Snare" aria-describedby="count-snare">
-              <svg viewBox="0 0 64 56" aria-hidden="true"><use href="./kit.svg#snare"/></svg>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./kit.svg#snare"/></svg>
               <strong id="count-snare">0</strong>
               <span>Snare</span>
             </button>
             <button class="pad" type="button" data-preview="kick" aria-label="Preview Kick" aria-describedby="count-kick">
-              <svg viewBox="0 0 64 56" aria-hidden="true"><use href="./kit.svg#kick"/></svg>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./kit.svg#kick"/></svg>
               <strong id="count-kick">0</strong>
               <span>Kick</span>
             </button>
