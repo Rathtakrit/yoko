@@ -1,37 +1,61 @@
-# YOKO
+# [![YOKO — You Only Kick Once](./docs/yoko.svg)](https://yoko.rathtakrit.com)
 
-**Live app:** https://yoko.rathtakrit.com
+<p align="center">
+  <strong>Play air drums with two sticks, bright tape, and your camera.</strong><br>
+  Your phone or computer tracks each hit in the browser. Video stays on your device.
+</p>
 
-YOKO ("You Only Kick Once") tracks drumstick tips and kick motion in real time using your phone or desktop front camera. All video and audio processing runs locally at `160x120` scan resolution with zero backend and zero runtime dependencies.
+<p align="center">
+  <a href="https://yoko.rathtakrit.com"><strong>Play YOKO ↗</strong></a> ·
+  <a href="#play-your-first-beat">First beat</a> ·
+  <a href="#controls">Controls</a>
+</p>
 
 ## Quickstart
 
-1. Wrap bright tape around both drumstick tips.
-2. Prop your phone in portrait orientation on a floor or table so the camera sees both sticks and your thigh, knee, or foot.
-3. Open [YOKO](https://yoko.rathtakrit.com) over HTTPS (or localhost). Choose **Start camera** and allow camera access.
-4. Choose **Stick color**, then tap the tape in the camera view. Look for **2 sticks visible**.
-5. Open **Hit zones**. Drag the snare and hi-hat to your strike positions and the kick over your knee or foot.
+Tap a drum under **Session hits** to hear it before turning on the camera.
+
+1. **Tape the tips.** Wrap both drumstick tips in the same bright tape.
+2. **Get in frame.** Prop your phone upright or face your webcam. Choose **Start camera**, allow access, and check that both sticks and your right knee or foot are in view.
+3. **Pick the color.** Choose **Stick color** and tap a taped tip in the video. Look for **2 sticks visible**.
+4. **Line up the kit.** Open **Hit zones**. Drag the hi-hat and snare to where your sticks land. Move the kick over your knee or foot, then choose **Done**.
+
+## Play your first beat
+
+Tap **Reset** under **Session hits**. Count **1 & 2 & 3 & 4 &** out loud and play the hi-hat on every syllable. Add the kick on **1** and **3**, then the snare on **2** and **4**.
+
+![Eight hi-hat hits, with a kick on beats one and three and a snare on beats two and four.](./docs/first-beat.svg)
+
+After one bar, look for **8 hi-hats, 2 snares, and 2 kicks**.
 
 ## Controls
 
-- **Session hits**: Tap an instrument to hear it without changing the hit count. You can preview sounds before starting the camera.
-- **Stick color**: Tap-to-pick HSV color calibration for both drumsticks, with a `6°` to `45°` hue tolerance slider and **Clear**. Lost markers appear as a dim dashed circle at their last known spot.
-- **Kick**: Switch between tape-free **Stomp** (downward leg motion), tape-free **Shake** (motion energy bursts), and **Color** (tap-to-pick foot marker). Adjust **Sensitivity** (`1` to `10`) while watching the live meter inside the KICK pad.
-- **Hit zones**: Drag pads to move them or drag any corner handle to resize. Calibration, kick settings, audio state, and zone positions save automatically in `localStorage`.
-- **Sound**: Toggles Web Audio acoustic drum samples (`hihat.wav`, `snare.wav`, `kick.wav`) with a Web Audio synth fallback before samples load.
-- **Record**: Records the camera stream without audio (`video/mp4` on iOS Safari when supported, `video/webm` on desktop) paired with synced JSON (`metadata` with build version, `calibration`, `kick`, `zones`, `frames`, `hits`).
+| Control | How to use it |
+| --- | --- |
+| **Session hits** | Tap a drum to preview it without adding a hit. **Reset** clears the counters. |
+| **Stick color** | A dashed circle marks the last known position of a lost tip. Adjust the hue tolerance from 6° to 45° or choose **Clear** to start over. |
+| **Hit zones** | Drag a zone to move it or a corner to resize it. **Reset layout** restores the seated starting positions. |
+| **Kick** | **Stomp** and **Shake** track leg motion. Watch the meter as you adjust sensitivity from 1 to 10. For **Color**, use a different tape color on your foot. |
+| **Sound** | Toggle the drum sounds. YOKO uses Web Audio synthesis until the acoustic samples load. |
+| **Record** | Download a silent video and a matching JSON file with your settings and hits. |
+
+Your browser saves calibration, zone positions, kick settings, and sound preferences in `localStorage`.
 
 ## Development
 
+YOKO scans mirrored `160 × 120` frames locally. It has no backend or runtime dependencies. Camera access requires HTTPS or `localhost`.
+
 ```bash
 npm install
-npm run dev     # Start local Vite server
-npm run check   # Run typecheck, Vitest suite, and production build
+npm run dev     # Start the local Vite server
+npm run check   # Typecheck, run Vitest, and build for production
 ```
+
+Recordings use MP4 or WebM depending on browser support. The synced JSON includes the build version, calibration, kick settings, zones, tracked frames, and hits.
 
 ## Deployment
 
-`.github/workflows/deploy.yml` runs `npm run check` and publishes `dist/` to GitHub Pages when `main` is pushed or when triggered with `workflow_dispatch`. Enable **Settings, Pages, Source: GitHub Actions** on GitHub.
+Choose **Settings → Pages → Source → GitHub Actions** in the repository. The [deployment workflow](./.github/workflows/deploy.yml) runs `npm run check` and publishes `dist/` to GitHub Pages on pushes to `main` or a manual workflow run.
 
 ## Attribution and License
 
