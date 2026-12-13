@@ -33,15 +33,15 @@ export interface OverlayRenderState {
   nowMs: number;
 }
 
-const ZONE_COLORS: Record<ZoneId, { rgb: string; hex: string }> = {
-  hihat: { rgb: '56, 189, 248', hex: '#38bdf8' },
-  snare: { rgb: '251, 146, 60', hex: '#fb923c' },
-  kick: { rgb: '52, 211, 153', hex: '#34d399' },
+const ZONE_COLORS: Record<StageZoneId, string> = {
+  hihat: '#ffca55',
+  snare: '#ff7045',
+  kick: '#52d6b1',
+  hhPedal: '#b4a2ff',
 };
 
-const HH_PEDAL_PALETTE = { rgb: '129, 140, 248', hex: '#818cf8' };
-
-const ZONE_ORDER: readonly ZoneId[] = ['hihat', 'snare', 'kick'];
+const INK = '#171614';
+const ZONE_ORDER: readonly StageZoneId[] = ['hihat', 'snare', 'kick', 'hhPedal'];
 const MARKER_ORDER: readonly ColorTrackerId[] = ['stick-0', 'stick-1', 'foot'];
 const FLASH_DURATION_MS = 220;
 const RETICLE_DURATION_MS = 450;
@@ -50,74 +50,69 @@ function clamp(val: number, min: number, max: number): number {
   return val < min ? min : val > max ? max : val;
 }
 
-function drawRoundedRect(
+function drawLabel(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
+  text: string,
+  centerX: number,
+  centerY: number,
+  maxWidth: number,
+  color: string,
 ): void {
-  const radius = Math.min(r, w * 0.5, h * 0.5);
+  const fontSize = maxWidth < 75 ? 10 : 12;
+  ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
+  const width = Math.min(maxWidth, Math.ceil(ctx.measureText(text).width) + 16);
+  const height = fontSize + 9;
   ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
-function drawCornerBrackets(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  len: number,
-): void {
-  const l = Math.min(len, w * 0.25, h * 0.25);
-  ctx.beginPath();
-  // Top-left
-  ctx.moveTo(x, y + l);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x + l, y);
-  // Top-right
-  ctx.moveTo(x + w - l, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + l);
-  // Bottom-left
-  ctx.moveTo(x, y + h - l);
-  ctx.lineTo(x, y + h);
-  ctx.lineTo(x + l, y + h);
-  // Bottom-right
-  ctx.moveTo(x + w - l, y + h);
-  ctx.lineTo(x + w, y + h);
-  ctx.lineTo(x + w, y + h - l);
+  ctx.roundRect(centerX - width / 2, centerY - height / 2, width, height, 6);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#17161488';
   ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.fillText(text, centerX, centerY + 0.5, Math.max(1, width - 8));
 }
 
-function drawBottomMeterBar(
+function drawMeter(
   ctx: CanvasRenderingContext2D,
-  zx: number,
-  zy: number,
-  zw: number,
-  zh: number,
+  text: string,
+  centerX: number,
+  bottom: number,
+  width: number,
+  height: number,
   level: number,
-  accentHex: string,
+  color: string,
 ): void {
-  const meterPad = 10;
-  const meterW = Math.max(0, zw - meterPad * 2);
-  const meterY = zy + zh - 9;
-  drawRoundedRect(ctx, zx + meterPad, meterY, meterW, 4, 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  const showStatus = height >= 54 && width >= 54;
+  const meterWidth = Math.min(width - 12, 94);
+  const meterHeight = showStatus ? 24 : 7;
+  const left = centerX - meterWidth / 2;
+  const y = bottom - meterHeight - 5;
+  ctx.beginPath();
+  ctx.roundRect(left, y, meterWidth, meterHeight, 5);
+  ctx.fillStyle = '#171614da';
   ctx.fill();
 
-  const clamped = clamp(level, 0, 1);
-  if (clamped > 0.01 && meterW > 0) {
-    drawRoundedRect(ctx, zx + meterPad, meterY, meterW * clamped, 4, 2);
-    ctx.fillStyle = clamped >= 0.9 ? '#ffffff' : accentHex;
-    ctx.fill();
+  if (showStatus) {
+    ctx.font = '700 10px system-ui, sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, centerX, y + 8, meterWidth - 6);
+  }
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 3;
+  const trackY = y + meterHeight - (showStatus ? 5 : 3.5);
+  const trackWidth = meterWidth - 12;
+  ctx.beginPath();
+  ctx.moveTo(left + 6, trackY);
+  ctx.lineTo(left + 6 + trackWidth, trackY);
+  ctx.strokeStyle = '#ffffff44';
+  ctx.stroke();
+  if (level > 0) {
+    ctx.beginPath();
+    ctx.moveTo(left + 6, trackY);
+    ctx.lineTo(left + 6 + trackWidth * clamp(level, 0, 1), trackY);
+    ctx.strokeStyle = color;
+    ctx.stroke();
   }
 }
 
@@ -141,7 +136,7 @@ function drawEditCornerHandles(
     ctx.fillStyle = hex;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#090b10';
+    ctx.strokeStyle = INK;
     ctx.stroke();
   }
 }
@@ -175,178 +170,72 @@ export class OverlayRenderer {
     const h = this.cssHeight;
     ctx.clearRect(0, 0, w, h);
 
-    for (const zoneId of ZONE_ORDER) {
-      const zone = state.zones[zoneId];
-      const palette = ZONE_COLORS[zoneId];
-      const flashElapsed = state.nowMs - state.zoneFlashMs[zoneId];
-      const rawFlash =
-        flashElapsed >= 0 && flashElapsed < FLASH_DURATION_MS
-          ? 1 - flashElapsed / FLASH_DURATION_MS
-          : 0;
-      const flash = rawFlash * rawFlash;
+    const openness = clamp(state.hihatOpenness, 0, 1);
+    for (const id of ZONE_ORDER) {
+      const disabled = id === 'hhPedal' && !state.hhPedalEnabled;
+      if (disabled && !state.editZones) continue;
 
-      const zx = zone.x * w;
-      const zy = zone.y * h;
-      const zw = zone.width * w;
-      const zh = zone.height * h;
-      const openLevel = clamp(state.hihatOpenness, 0, 1);
-      const isHiHatOpen = zoneId === 'hihat' && state.hhPedalEnabled && openLevel >= 0.2;
+      const zone = id === 'hhPedal' ? state.hhPedalZone : state.zones[id];
+      const color = ZONE_COLORS[id];
+      const x = zone.x * w;
+      const y = zone.y * h;
+      const width = zone.width * w;
+      const height = zone.height * h;
+      const centerX = x + width / 2;
+      const active = state.activeEditZoneId === id;
+      const elapsed = id === 'hhPedal' ? Infinity : state.nowMs - state.zoneFlashMs[id];
+      const flash =
+        elapsed < 0 || state.editZones ? 0 : Math.max(0, 1 - elapsed / FLASH_DURATION_MS) ** 2;
+      const accent = flash > 0.35 ? '#fff' : color;
+      const open = id === 'hihat' && state.hhPedalEnabled && openness >= 0.2;
 
       ctx.save();
-      drawRoundedRect(ctx, zx, zy, zw, zh, 14);
-
-      if (flash > 0) {
-        const grad = ctx.createRadialGradient(
-          zx + zw * 0.5,
-          zy + zh * 0.5,
-          4,
-          zx + zw * 0.5,
-          zy + zh * 0.5,
-          Math.max(zw, zh) * 0.72,
-        );
-        grad.addColorStop(0, `rgba(${palette.rgb}, ${(0.22 + flash * 0.45).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${palette.rgb}, ${(0.08 + flash * 0.25).toFixed(3)})`);
-        ctx.fillStyle = grad;
-      } else {
-        const baseFillAlpha = isHiHatOpen ? 0.085 + openLevel * 0.065 : 0.085;
-        ctx.fillStyle = `rgba(${palette.rgb}, ${baseFillAlpha.toFixed(3)})`;
-      }
-      ctx.fill();
-
-      if (flash > 0) {
-        ctx.shadowColor = palette.hex;
-        ctx.shadowBlur = 24 * flash;
-      }
-
-      ctx.lineWidth = state.editZones && state.activeEditZoneId === zoneId ? 2.5 : 1.5;
-      const strokeAlpha = state.editZones
-        ? 0.92
-        : isHiHatOpen
-          ? 0.62 + openLevel * 0.34
-          : 0.62;
-      ctx.strokeStyle =
-        flash > 0.2 ? '#ffffff' : `rgba(${palette.rgb}, ${strokeAlpha.toFixed(2)})`;
-      if (state.editZones) {
-        ctx.setLineDash([6, 5]);
-      }
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.shadowBlur = 0;
-
-      if (!state.editZones && flash === 0) {
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = isHiHatOpen ? '#bae6fd' : palette.hex;
-        drawCornerBrackets(ctx, zx + 1, zy + 1, zw - 2, zh - 2, 10);
-      }
-
-      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = flash > 0.3 ? '#ffffff' : palette.hex;
-      ctx.fillText(zone.label, zx + zw * 0.5, zy + Math.min(20, zh * 0.24));
-
-      if (isHiHatOpen) {
-        const pillW = 36;
-        const pillH = 16;
-        const pillX = zx + zw - pillW - 8;
-        const pillY = zy + 8;
-        drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
-        ctx.fillStyle = `rgba(${palette.rgb}, ${(0.22 + openLevel * 0.16).toFixed(2)})`;
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = `rgba(186, 230, 253, ${(0.55 + openLevel * 0.35).toFixed(2)})`;
-        ctx.stroke();
-
-        ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillText('OPEN', pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.5);
-      }
-
-      if (zoneId === 'kick' && state.kickMode !== 'color') {
-        const modeText = state.kickMode === 'stomp' ? 'STOMP' : 'SHAKE';
-        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'bottom';
-        ctx.fillStyle = 'rgba(209, 250, 229, 0.8)';
-        ctx.fillText(modeText, zx + zw - 10, zy + zh - 14);
-        drawBottomMeterBar(ctx, zx, zy, zw, zh, state.kickMotionLevel, palette.hex);
-      }
-
-      if (state.editZones) {
-        drawEditCornerHandles(ctx, zx, zy, zw, zh, palette.hex);
-      }
-      ctx.restore();
-    }
-
-    if (state.hhPedalEnabled || state.editZones) {
-      const pedal = state.hhPedalZone;
-      const zx = pedal.x * w;
-      const zy = pedal.y * h;
-      const zw = pedal.width * w;
-      const zh = pedal.height * h;
-      const openLevel = clamp(state.hihatOpenness, 0, 1);
-
-      ctx.save();
-      if (!state.hhPedalEnabled) {
-        ctx.globalAlpha = 0.45;
-      }
-
-      drawRoundedRect(ctx, zx, zy, zw, zh, 14);
-      const fillAlpha =
-        state.hhPedalEnabled && !state.editZones ? 0.085 + openLevel * 0.075 : 0.085;
-      ctx.fillStyle = `rgba(${HH_PEDAL_PALETTE.rgb}, ${fillAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, state.editZones ? 4 : 12);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = (active ? 0.24 : 0.08) + flash * 0.52;
       ctx.fill();
-
-      ctx.lineWidth = state.editZones && state.activeEditZoneId === 'hhPedal' ? 2.5 : 1.5;
-      ctx.strokeStyle = `rgba(${HH_PEDAL_PALETTE.rgb}, ${(state.editZones ? 0.92 : 0.62).toFixed(2)})`;
-      if (state.editZones) {
-        ctx.setLineDash([6, 5]);
-      }
+      ctx.globalAlpha = disabled ? 0.7 : 1;
+      if (state.editZones && !active) ctx.setLineDash([6, 4]);
+      ctx.lineWidth = active ? 5 : 3.5;
+      ctx.strokeStyle = '#17161488';
+      ctx.stroke();
+      ctx.lineWidth -= 1.75;
+      ctx.strokeStyle = accent;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      if (!state.editZones) {
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = HH_PEDAL_PALETTE.hex;
-        drawCornerBrackets(ctx, zx + 1, zy + 1, zw - 2, zh - 2, 10);
-      }
-
-      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = HH_PEDAL_PALETTE.hex;
-      ctx.fillText(pedal.label, zx + zw * 0.5, zy + Math.min(20, zh * 0.24));
+      const label = disabled ? 'PEDAL OFF' : open ? 'HI-HAT OPEN' : zone.label;
+      const labelY = state.editZones ? y + height / 2 : Math.max(11, y);
+      drawLabel(ctx, label, centerX, labelY, width - 4, accent);
 
       if (state.editZones) {
-        if (!state.hhPedalEnabled) {
-          ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-          ctx.textAlign = 'right';
-          ctx.textBaseline = 'bottom';
-          ctx.fillStyle = 'rgba(199, 210, 254, 0.85)';
-          ctx.fillText('OFF', zx + zw - 10, zy + zh - 10);
+        drawEditCornerHandles(ctx, x, y, width, height, color);
+      } else if (height >= 31 && width > 30) {
+        if (id === 'kick' && state.kickMode !== 'color') {
+          drawMeter(
+            ctx,
+            state.kickMode.toUpperCase(),
+            centerX,
+            y + height,
+            width,
+            height,
+            state.kickMotionLevel,
+            color,
+          );
+        } else if (id === 'hhPedal') {
+          const status = !state.hhPedalTracking
+            ? 'ALIGN LEG'
+            : openness < 0.15
+              ? 'CLOSED'
+              : openness < 0.6
+                ? 'HALF'
+                : `OPEN ${Math.round(openness * 100)}%`;
+          drawMeter(ctx, status, centerX, y + height, width, height, openness, color);
         }
-        drawEditCornerHandles(ctx, zx, zy, zw, zh, HH_PEDAL_PALETTE.hex);
-      } else {
-        const statusText = !state.hhPedalTracking
-          ? 'NO EDGE'
-          : openLevel < 0.15
-            ? 'CLOSED'
-            : openLevel < 0.6
-              ? 'HALF'
-              : `OPEN ${Math.round(openLevel * 100)}%`;
-
-        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'bottom';
-        ctx.fillStyle = state.hhPedalTracking
-          ? 'rgba(224, 231, 255, 0.85)'
-          : 'rgba(199, 210, 254, 0.45)';
-        ctx.fillText(statusText, zx + zw - 10, zy + zh - 14);
-        drawBottomMeterBar(ctx, zx, zy, zw, zh, openLevel, HH_PEDAL_PALETTE.hex);
       }
-
       ctx.restore();
     }
 
