@@ -20,4 +20,7 @@
 
 ## Repository Hygiene
 
-- Public MIT-licensed repository: keep code, documentation, and technical decisions only. Never commit secrets, tokens, `.env*` files, or private local paths.
+- Public MIT-licensed repository: keep code, technical docs, and code decisions only. Keep secrets, tokens, `.env*` files, and private local paths out of git.
+- **Source of truth:** live `src/`, tests, `git`, worktrees, and GitHub Issues/PRs. Verify state from them rather than prose docs.
+- Put tasks, build plans, and checklists in GitHub Issues and PRs; put disposable worker briefs, logs, and scratch in `.worker/` (git-ignored).
+- Keep the repo free of committed plans, audits, trackers, status logs, or handovers. Do reversible code, test, and doc work without human-blocker checklists.
