@@ -7,6 +7,6 @@ enum EngineFactory {
         if options.previewEngine {
             return PreviewDrumEngine()
         }
-        return LiveDrumEngine()
+        return LiveDrumEngine(useSyntheticCamera: options.syntheticCamera)
     }
 }

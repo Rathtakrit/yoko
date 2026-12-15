@@ -27,19 +27,17 @@ final class LiveDrumEngine: DrumEngine {
 
     private var cameraCapture: CameraCapture?
     private var syntheticCamera: SyntheticCamera?
-    private var autoRecordTask: Task<Void, Never>?
     private var isRunning = false
     private var audioStarted = false
 
-    init(useSyntheticCamera: Bool? = nil) {
+    /// The simulator has no camera, so it always uses synthetic frames.
+    init(useSyntheticCamera: Bool) {
         (events, continuation) = AsyncStream.makeStream(of: EngineEvent.self)
-
         #if targetEnvironment(simulator)
-        let defaultSynthetic = true
+        self.useSyntheticCamera = true
         #else
-        let defaultSynthetic = UserDefaults.standard.bool(forKey: "YokoSyntheticCamera")
+        self.useSyntheticCamera = useSyntheticCamera
         #endif
-        self.useSyntheticCamera = useSyntheticCamera ?? defaultSynthetic
         self.pipeline = FramePipeline(audio: audio, continuation: continuation)
     }
 
@@ -62,7 +60,6 @@ final class LiveDrumEngine: DrumEngine {
             isRunning = true
             synthetic.start()
             engineLog.info("LiveDrumEngine started (synthetic camera 1280x720@60fps)")
-            scheduleAutoRecordIfRequested()
             return
         }
 
@@ -82,12 +79,9 @@ final class LiveDrumEngine: DrumEngine {
         previewSource = .capture(capture.session)
         isRunning = true
         engineLog.info("LiveDrumEngine started (front camera)")
-        scheduleAutoRecordIfRequested()
     }
 
     func stop() {
-        autoRecordTask?.cancel()
-        autoRecordTask = nil
         guard isRunning else { return }
         isRunning = false
         syntheticCamera?.stop()
@@ -158,32 +152,6 @@ final class LiveDrumEngine: DrumEngine {
     }
 
     // MARK: - Private
-
-    private func scheduleAutoRecordIfRequested() {
-        let seconds = UserDefaults.standard.double(forKey: "YokoRecordSeconds")
-        guard seconds > 0 else { return }
-        autoRecordTask?.cancel()
-        autoRecordTask = Task { @MainActor [weak self] in
-            // Wait for any initial stick-pick calibration launch option before arming capture.
-            try? await Task.sleep(for: .milliseconds(1200))
-            guard !Task.isCancelled, let self, self.isRunning else { return }
-            do {
-                try self.startRecording()
-            } catch {
-                engineLog.error("AutoRecord failed to start: \(error.localizedDescription, privacy: .public)")
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(Int(seconds * 1000.0)))
-            guard !Task.isCancelled else { return }
-            if let result = await self.stopRecording() {
-                engineLog.info(
-                    "AutoRecord complete: video=\(result.videoURL.path, privacy: .public) json=\(result.dataURL.path, privacy: .public) durationMs=\(result.durationMs, format: .fixed(precision: 1)) frames=\(result.frameCount) hits=\(result.hitCount)"
-                )
-            } else {
-                engineLog.error("AutoRecord produced no result")
-            }
-        }
-    }
 
     private func ensureAudioStarted() {
         guard !audioStarted else { return }

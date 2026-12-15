@@ -8,6 +8,9 @@ import Foundation
 struct LaunchOptions {
     /// `-YokoPreviewEngine YES`: use `PreviewDrumEngine` instead of the camera engine.
     var previewEngine: Bool
+    /// `-YokoSyntheticCamera YES`: feed the camera engine synthetic frames on a device.
+    /// The simulator always uses them.
+    var syntheticCamera: Bool
     /// `-YokoAutoStart YES`: start the camera on launch.
     var autoStart: Bool
     /// `-YokoPickStickAt x,y`: after the camera starts, sample the stick color at this
@@ -15,9 +18,13 @@ struct LaunchOptions {
     var pickStickAt: CGPoint?
     /// `-YokoMode play|pickStick|kick|zones`: open an editor on launch.
     var mode: UIMode?
+    /// `-YokoRecordSeconds n`: record for `n` seconds through the Record button's path,
+    /// which ends on the share sheet.
+    var recordSeconds: Double?
 
     init(defaults: UserDefaults = .standard) {
         previewEngine = defaults.bool(forKey: "YokoPreviewEngine")
+        syntheticCamera = defaults.bool(forKey: "YokoSyntheticCamera")
         autoStart = defaults.bool(forKey: "YokoAutoStart")
         pickStickAt = defaults.string(forKey: "YokoPickStickAt").flatMap(Self.point)
         mode = switch defaults.string(forKey: "YokoMode") {
@@ -27,6 +34,8 @@ struct LaunchOptions {
         case "zones": .zones
         default: nil
         }
+        let seconds = defaults.double(forKey: "YokoRecordSeconds")
+        recordSeconds = seconds > 0 ? seconds : nil
     }
 
     private static func point(_ text: String) -> CGPoint? {
@@ -51,6 +60,11 @@ extension StudioModel {
         }
         if let mode = options.mode {
             setMode(mode)
+        }
+        if let seconds = options.recordSeconds, isLive {
+            await toggleRecording()
+            try? await Task.sleep(for: .seconds(seconds))
+            await toggleRecording()
         }
     }
 }
