@@ -4,3 +4,10 @@ dist/
 *.local
 .env*
 .worker/
+
+# Xcode and SwiftPM
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+DerivedData/
