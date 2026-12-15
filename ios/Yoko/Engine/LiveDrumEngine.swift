@@ -27,6 +27,7 @@ final class LiveDrumEngine: DrumEngine {
 
     private var cameraCapture: CameraCapture?
     private var syntheticCamera: SyntheticCamera?
+    private var autoRecordTask: Task<Void, Never>?
     private var isRunning = false
     private var audioStarted = false
 
@@ -61,6 +62,7 @@ final class LiveDrumEngine: DrumEngine {
             isRunning = true
             synthetic.start()
             engineLog.info("LiveDrumEngine started (synthetic camera 1280x720@60fps)")
+            scheduleAutoRecordIfRequested()
             return
         }
 
@@ -80,9 +82,12 @@ final class LiveDrumEngine: DrumEngine {
         previewSource = .capture(capture.session)
         isRunning = true
         engineLog.info("LiveDrumEngine started (front camera)")
+        scheduleAutoRecordIfRequested()
     }
 
     func stop() {
+        autoRecordTask?.cancel()
+        autoRecordTask = nil
         guard isRunning else { return }
         isRunning = false
         syntheticCamera?.stop()
@@ -140,14 +145,45 @@ final class LiveDrumEngine: DrumEngine {
     }
 
     func startRecording() throws {
-        throw CameraFailure.unknown("Recording not yet wired.")
+        guard isRunning else {
+            throw CameraFailure.unknown("Start the camera before recording.")
+        }
+        try processingQueue.sync {
+            try pipeline.startRecordingLocked()
+        }
     }
 
     func stopRecording() async -> RecordingResult? {
-        nil
+        await pipeline.stopRecording(on: processingQueue)
     }
 
     // MARK: - Private
+
+    private func scheduleAutoRecordIfRequested() {
+        let seconds = UserDefaults.standard.double(forKey: "YokoRecordSeconds")
+        guard seconds > 0 else { return }
+        autoRecordTask?.cancel()
+        autoRecordTask = Task { @MainActor [weak self] in
+            // Wait for any initial stick-pick calibration launch option before arming capture.
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, let self, self.isRunning else { return }
+            do {
+                try self.startRecording()
+            } catch {
+                engineLog.error("AutoRecord failed to start: \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(Int(seconds * 1000.0)))
+            guard !Task.isCancelled else { return }
+            if let result = await self.stopRecording() {
+                engineLog.info(
+                    "AutoRecord complete: video=\(result.videoURL.path, privacy: .public) json=\(result.dataURL.path, privacy: .public) durationMs=\(result.durationMs, format: .fixed(precision: 1)) frames=\(result.frameCount) hits=\(result.hitCount)"
+                )
+            } else {
+                engineLog.error("AutoRecord produced no result")
+            }
+        }
+    }
 
     private func ensureAudioStarted() {
         guard !audioStarted else { return }
@@ -191,6 +227,7 @@ private final class FramePipeline: @unchecked Sendable {
     private let trackManager = MarkerTrackManager()
     private let hitDetector = HitDetector()
     private let kickMotion = KickMotionDetector()
+    private let recorder = DatasetRecorder()
 
     private var hasScannedFrame = false
     private var lastVisibleStickCount = 0
@@ -237,6 +274,16 @@ private final class FramePipeline: @unchecked Sendable {
     func resetDetectors() {
         hitDetector.reset()
         kickMotion.reset()
+    }
+
+    func startRecordingLocked() throws {
+        let settings = settingsLock.withLock { $0 }
+        let stageSize = stageSizeLock.withLock { $0 }
+        try recorder.startLocked(settings: settings, stageSize: stageSize)
+    }
+
+    func stopRecording(on queue: DispatchQueue) async -> RecordingResult? {
+        await recorder.stop(on: queue)
     }
 
     func resetAll() {
@@ -302,7 +349,7 @@ private final class FramePipeline: @unchecked Sendable {
         }
         CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
 
-        guard crop != nil else { return }
+        guard let crop else { return }
         hasScannedFrame = true
 
         let detection = blobTracker.detect(
@@ -359,6 +406,17 @@ private final class FramePipeline: @unchecked Sendable {
         let processMs = Double(elapsed.components.seconds) * 1000.0
             + Double(elapsed.components.attoseconds) * 1e-15
         smoothedProcessMs = smoothedProcessMs == 0 ? processMs : smoothedProcessMs * 0.8 + processMs * 0.2
+
+        if recorder.isRecording {
+            recorder.appendFrameLocked(
+                frame: frame,
+                crop: crop,
+                stageSize: stageSize,
+                processMs: processMs,
+                markers: markers,
+                hits: hits
+            )
+        }
 
         let fps = recordFpsTimestamp(nowMs)
 

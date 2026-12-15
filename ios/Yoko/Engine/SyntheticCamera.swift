@@ -34,11 +34,10 @@ final class SyntheticCamera: FrameImageSource, @unchecked Sendable {
     private let uprightBytesPerRow = uprightWidth * 4
     private let sensorBytesPerRow = sensorWidth * 4
 
-    // Preallocated CGContext for fast native upright preview rendering and 3-buffer CVPixelBuffer ring.
+    // Preallocated CGContext for fast native upright preview rendering and CVPixelBufferPool for safe encoder retention.
     private let uprightStorage: UnsafeMutablePointer<UInt8>
     private let uprightContext: CGContext?
-    private var pixelBuffers: [CVPixelBuffer] = []
-    private var nextBufferIndex = 0
+    private let pixelBufferPool: CVPixelBufferPool?
 
     private var timer: DispatchSourceTimer?
     private var startedAtSec: Double = 0
@@ -68,7 +67,7 @@ final class SyntheticCamera: FrameImageSource, @unchecked Sendable {
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
             )
         }
-        self.pixelBuffers = Self.allocatePixelBufferRing(count: 3)
+        self.pixelBufferPool = Self.createPixelBufferPool()
     }
 
     deinit {
@@ -113,8 +112,16 @@ final class SyntheticCamera: FrameImageSource, @unchecked Sendable {
     // MARK: - Per-Frame Synthesis (renderQueue)
 
     private func produceFrameLocked() {
-        guard running, !pixelBuffers.isEmpty else { return }
+        guard running, let pool = pixelBufferPool else { return }
         guard inFlight.compareExchange(expected: false, desired: true, ordering: .acquiring).exchanged else {
+            return
+        }
+
+        var nextBuffer: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &nextBuffer) == kCVReturnSuccess,
+              let pixelBuffer = nextBuffer
+        else {
+            inFlight.store(false, ordering: .releasing)
             return
         }
 
@@ -185,9 +192,6 @@ final class SyntheticCamera: FrameImageSource, @unchecked Sendable {
         let edgeTransition = max(12.0, crop.sh * 0.025)
 
         // 1. Render raw sensor-orientation BGRA CVPixelBuffer (rotate90Clockwise inverse: sx = uy, sy = 720 - ux).
-        let pixelBuffer = pixelBuffers[nextBufferIndex]
-        nextBufferIndex = (nextBufferIndex + 1) % pixelBuffers.count
-
         CVPixelBufferLockBaseAddress(pixelBuffer, [])
         if let base = CVPixelBufferGetBaseAddress(pixelBuffer)?.assumingMemoryBound(to: UInt8.self) {
             let dstStride = CVPixelBufferGetBytesPerRow(pixelBuffer)
@@ -559,28 +563,20 @@ final class SyntheticCamera: FrameImageSource, @unchecked Sendable {
         return sensor
     }
 
-    private static func allocatePixelBufferRing(count: Int) -> [CVPixelBuffer] {
-        var buffers: [CVPixelBuffer] = []
-        buffers.reserveCapacity(count)
-        let attrs: [CFString: Any] = [
+    private static func createPixelBufferPool() -> CVPixelBufferPool? {
+        let poolAttrs: [CFString: Any] = [
+            kCVPixelBufferPoolMinimumBufferCountKey: 4,
+        ]
+        let bufferAttrs: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: sensorWidth,
+            kCVPixelBufferHeightKey: sensorHeight,
             kCVPixelBufferCGImageCompatibilityKey: true,
             kCVPixelBufferCGBitmapContextCompatibilityKey: true,
             kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any],
         ]
-        for _ in 0..<count {
-            var pb: CVPixelBuffer?
-            let status = CVPixelBufferCreate(
-                kCFAllocatorDefault,
-                sensorWidth,
-                sensorHeight,
-                kCVPixelFormatType_32BGRA,
-                attrs as CFDictionary,
-                &pb
-            )
-            if status == kCVReturnSuccess, let pb {
-                buffers.append(pb)
-            }
-        }
-        return buffers
+        var pool: CVPixelBufferPool?
+        CVPixelBufferPoolCreate(kCFAllocatorDefault, poolAttrs as CFDictionary, bufferAttrs as CFDictionary, &pool)
+        return pool
     }
 }
