@@ -15,7 +15,7 @@
 
 Tap a drum under **Session hits** to hear it before turning on the camera.
 
-1. **Tape the tips.** Wrap both drumstick tips in the same bright tape.
+1. **Tape the tips.** Wrap both drumstick tips in the same bright tape. No tape? Color the tips with a neon marker instead, a few centimeters long so the camera sees a bigger patch.
 2. **Get in frame.** Prop your phone upright or face your webcam. Choose **Start camera**, allow access, and check that both sticks and your right knee or foot are in view.
 3. **Pick the color.** Choose **Stick color** and tap a taped tip in the video. Look for **2 sticks visible**.
 4. **Line up the kit.** Open **Hit zones**. Drag the hi-hat and snare to where your sticks land. Move the kick over your knee or foot, then choose **Done**.
