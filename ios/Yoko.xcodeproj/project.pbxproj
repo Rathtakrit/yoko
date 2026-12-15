@@ -8,10 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		9C0A00000000000000000012 /* YokoCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9C0A00000000000000000011 /* YokoCore */; };
+		9C0A00000000000000000021 /* sounds in Resources */ = {isa = PBXBuildFile; fileRef = 9C0A00000000000000000020 /* sounds */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		9C0A00000000000000000004 /* Yoko.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Yoko.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9C0A00000000000000000020 /* sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; name = sounds; path = ../public/sounds; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -38,6 +40,7 @@
 			isa = PBXGroup;
 			children = (
 				9C0A00000000000000000005 /* Yoko */,
+				9C0A00000000000000000020 /* sounds */,
 				9C0A00000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -118,6 +121,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9C0A00000000000000000021 /* sounds in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
