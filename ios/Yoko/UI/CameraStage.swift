@@ -9,6 +9,14 @@ struct CameraStage: View {
     @Environment(\.openURL) private var openURL
     @State private var liveSince = EngineClock.now()
 
+    private var cameraFailure: CameraFailure? {
+        if case .failed(let error) = model.camera { return error }
+        #if DEBUG
+        if model.camera == .idle, StudioPreview.screen == "permission" { return .permissionDenied }
+        #endif
+        return nil
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
@@ -54,7 +62,7 @@ struct CameraStage: View {
                 } else if model.mode != .zones {
                     ScrollView {
                         Group {
-                            if case .failed(let error) = model.camera {
+                            if let error = cameraFailure {
                                 failure(error)
                             } else {
                                 welcome(size)

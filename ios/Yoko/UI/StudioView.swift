@@ -31,6 +31,12 @@ struct StudioView: View {
         .buttonStyle(.plain)
         .background(Color.paper)
         .foregroundStyle(Color.ink)
+        #if DEBUG
+        .onAppear {
+            if StudioPreview.screen == "guide" { showGuide = true }
+            if StudioPreview.screen == "recording" { model.completedRecording = StudioPreview.recording }
+        }
+        #endif
         .sheet(isPresented: $showGuide) { GuideSheet() }
         .sheet(isPresented: Binding(
             get: { model.completedRecording != nil && !showGuide },
