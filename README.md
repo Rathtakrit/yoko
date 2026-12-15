@@ -53,6 +53,20 @@ npm run check   # Typecheck, run Vitest, and build for production
 
 Recordings use MP4 or WebM depending on browser support. The synced JSON includes the build version, calibration, kick settings, zones, tracked frames, and hits.
 
+## iPhone app
+
+The native app in [`ios/`](./ios) runs the same tracker in Swift. It asks the front camera for 120 fps where the phone supports it, or 60 fps otherwise, and caps exposure time to limit motion blur on fast strokes. It needs iOS 18 or later.
+
+1. Open `ios/Yoko.xcodeproj` in Xcode.
+2. Select the **Yoko** target. Under **Signing & Capabilities**, choose your team.
+3. Choose your iPhone as the run destination and press **Run**.
+
+**Record** saves an MP4 and the matching JSON. When you stop, a sheet lets you share each file. The simulator has no camera, so the app plays a synthetic drummer there.
+
+```bash
+cd ios/YokoCore && swift test   # Run the Swift tracker tests on macOS
+```
+
 ## Deployment
 
 Choose **Settings → Pages → Source → GitHub Actions** in the repository. The [deployment workflow](./.github/workflows/deploy.yml) runs `npm run check` and publishes `dist/` to GitHub Pages on pushes to `main` or a manual workflow run.
