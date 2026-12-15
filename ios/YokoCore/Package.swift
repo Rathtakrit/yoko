@@ -8,7 +8,12 @@ let package = Package(
         .library(name: "YokoCore", targets: ["YokoCore"]),
     ],
     targets: [
-        .target(name: "YokoCore"),
+        .target(
+            name: "YokoCore",
+            swiftSettings: [
+                .unsafeFlags(["-O"], .when(configuration: .debug)),
+            ]
+        ),
         .testTarget(name: "YokoCoreTests", dependencies: ["YokoCore"]),
     ]
 )

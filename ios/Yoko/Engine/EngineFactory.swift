@@ -7,7 +7,6 @@ enum EngineFactory {
         if options.previewEngine {
             return PreviewDrumEngine()
         }
-        // The camera engine replaces this line once it lands.
-        return PreviewDrumEngine()
+        return LiveDrumEngine()
     }
 }

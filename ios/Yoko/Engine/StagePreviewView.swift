@@ -82,7 +82,15 @@ final class StagePreviewUIView: UIView {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        captureLayer?.frame = bounds
+        if let captureLayer {
+            captureLayer.frame = bounds
+            if let connection = captureLayer.connection, connection.isVideoMirroringSupported {
+                connection.automaticallyAdjustsVideoMirroring = false
+                if !connection.isVideoMirrored {
+                    connection.isVideoMirrored = true
+                }
+            }
+        }
         // A transformed layer is positioned with bounds and position, not frame.
         frameLayer?.bounds = CGRect(origin: .zero, size: bounds.size)
         frameLayer?.position = CGPoint(x: bounds.midX, y: bounds.midY)
