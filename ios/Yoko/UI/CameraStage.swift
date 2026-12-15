@@ -21,19 +21,21 @@ struct CameraStage: View {
                 TimelineView(.animation(paused: !model.isLive || scenePhase != .active)) { _ in
                     let now = EngineClock.now()
                     let frame = model.isLive ? model.engine.snapshot() : FrameSnapshot()
-                    if model.isLive || model.mode == .zones {
-                        StageOverlay(model: model, frame: frame, now: now, reduceMotion: reduceMotion)
-                    }
-                    if model.isLive, model.mode != .zones, let hit = model.lastHit,
-                       hit.timestampMs >= liveSince, now - hit.timestampMs < 2200 {
-                        banner(hit, age: now - hit.timestampMs)
-                            .position(x: size.width / 2, y: max(77, size.height * 0.17 + 20))
+                    ZStack {
+                        if model.isLive || model.mode == .zones {
+                            StageOverlay(model: model, frame: frame, now: now, reduceMotion: reduceMotion)
+                        }
+                        if model.isLive, model.mode != .zones, let hit = model.lastHit,
+                           hit.timestampMs >= liveSince, now - hit.timestampMs < 2200 {
+                            banner(hit, age: now - hit.timestampMs)
+                                .position(x: size.width / 2, y: max(77, size.height * 0.17 + 20))
+                                .allowsHitTesting(false)
+                        }
+                        status(frame, now: now)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(14)
                             .allowsHitTesting(false)
                     }
-                    status(frame, now: now)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(14)
-                        .allowsHitTesting(false)
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
