@@ -29,9 +29,10 @@ struct SessionPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            let header = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            header {
                 Text("Session hits").panelTitle()
-                Spacer()
+                if !type.isAccessibilitySize { Spacer() }
                 Button(action: model.resetCounts) {
                     Label("Reset", systemImage: "arrow.counterclockwise")
                         .font(.studio(13, .semibold))
@@ -41,6 +42,8 @@ struct SessionPanel: View {
                 }
                 .accessibilityLabel("Reset hit counts")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, type.isAccessibilitySize ? 12 : 0)
             let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 7)) : AnyLayout(HStackLayout(spacing: 7))
             layout {
                 ForEach(ZoneID.allCases, id: \.self) { id in
@@ -60,7 +63,7 @@ struct SessionPanel: View {
                       systemImage: "hand.tap")
                     .font(.studio(12))
                     .foregroundStyle(Color.muted)
-                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
             }
         }
         .padding(.top, 3)

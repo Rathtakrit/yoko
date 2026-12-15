@@ -3,6 +3,7 @@ import YokoCore
 
 struct KitEditor: View {
     let model: StudioModel
+    var expanded = false
     @Environment(\.dynamicTypeSize) private var type
 
     private var warning: Bool {
@@ -45,7 +46,7 @@ struct KitEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: expanded ? 12 : 10) {
             let header = type >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
             header {
                 Text(title).panelTitle()
@@ -63,6 +64,7 @@ struct KitEditor: View {
                 .lineSpacing(2)
                 .foregroundStyle(warning ? Color.orangeInk : Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            if expanded { Spacer(minLength: 0) }
             if model.mode == .kick {
                 kickModes
             }
@@ -75,6 +77,7 @@ struct KitEditor: View {
                     set: { model.setKickSensitivity(Int($0)) }
                 ), bounds: 1...10)
             }
+            if expanded { Spacer(minLength: 0) }
             let actions = type.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 12))
             actions {
                 if model.mode == .zones {

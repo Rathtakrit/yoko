@@ -23,7 +23,8 @@ struct StageOverlay: View {
             Canvas { context, size in
                 for id in ZoneID.allCases {
                     drawZone(zones[id], in: context, size: size, editing: editing, active: id == active,
-                             kick: kick, elapsed: now - (flashes[id] ?? -.infinity))
+                             kick: kick, calibrated: calibration.stick != nil,
+                             elapsed: now - (flashes[id] ?? -.infinity))
                 }
                 for id in ColorTrackerID.allCases where id != .foot || kick == .color {
                     let marker = frame.markers[id]
@@ -82,7 +83,7 @@ struct StageOverlay: View {
     }
 
     private func drawZone(_ zone: HitZone, in context: GraphicsContext, size: CGSize,
-                          editing: Bool, active: Bool, kick: KickMode, elapsed: Double) {
+                          editing: Bool, active: Bool, kick: KickMode, calibrated: Bool, elapsed: Double) {
         let rect = CGRect(x: zone.x * size.width, y: zone.y * size.height,
                           width: zone.width * size.width, height: zone.height * size.height)
         let color = zone.id.color
@@ -100,11 +101,18 @@ struct StageOverlay: View {
         let width = min(rect.width - 4, ceil(text.measure(in: size).width) + 16)
         let height = fontSize + 9
         let y = editing ? rect.midY : max(11, rect.minY)
-        let label = CGRect(x: rect.midX - width / 2, y: y - height / 2, width: width, height: height)
+        // Leave the center of a calibrated stick's strike path clear.
+        var x = rect.midX
+        if calibrated && !editing && zone.id != .kick {
+            let offset = max(0, (rect.width - width) / 2 + 20)
+            x += rect.midX < size.width / 2 ? -offset : offset
+            x = min(size.width - width / 2 - 3, max(width / 2 + 3, x))
+        }
+        let label = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
         let badge = Path(roundedRect: label, cornerRadius: 6)
         context.fill(badge, with: .color(accent))
         context.stroke(badge, with: .color(.black.opacity(0.53)))
-        context.draw(text, at: CGPoint(x: rect.midX, y: y))
+        context.draw(text, at: CGPoint(x: x, y: y))
 
         if editing {
             for x in [rect.minX, rect.maxX] {

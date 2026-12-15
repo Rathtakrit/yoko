@@ -7,6 +7,7 @@ struct CameraStage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var type
     @State private var liveSince = EngineClock.now()
 
     private var cameraFailure: CameraFailure? {
@@ -18,6 +19,32 @@ struct CameraStage: View {
     }
 
     var body: some View {
+        Group {
+            if type >= .xxLarge && !model.isLive && model.mode != .zones {
+                message(nil)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 58)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity, minHeight: 350)
+                    .background(StageBackground(viewfinder: false))
+                    .overlay(alignment: .topLeading) {
+                        status(FrameSnapshot(), now: EngineClock.now())
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                            .padding(14)
+                    }
+            } else {
+                stage
+            }
+        }
+        .onGeometryChange(for: CGSize.self, of: \.size) { model.stageSizeChanged($0) }
+        .onChange(of: model.isLive) { liveSince = EngineClock.now() }
+        .foregroundStyle(.white)
+        .clipShape(.rect(cornerRadius: 20))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Camera view")
+    }
+
+    private var stage: some View {
         GeometryReader { geometry in
             let size = geometry.size
             ZStack {
@@ -61,16 +88,9 @@ struct CameraStage: View {
                     }
                 } else if model.mode != .zones {
                     ScrollView {
-                        Group {
-                            if let error = cameraFailure {
-                                failure(error)
-                            } else {
-                                welcome(size)
-                            }
-                        }
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, minHeight: max(0, size.height - 66))
-                        .padding(.horizontal, 22)
+                        message(size)
+                            .frame(maxWidth: .infinity, minHeight: max(0, size.height - 66))
+                            .padding(.horizontal, 22)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .padding(.top, 46)
@@ -79,21 +99,27 @@ struct CameraStage: View {
             }
             .frame(width: size.width, height: size.height)
         }
-        .onGeometryChange(for: CGSize.self, of: \.size) { model.stageSizeChanged($0) }
-        .onChange(of: model.isLive) { liveSince = EngineClock.now() }
-        .foregroundStyle(.white)
-        .clipShape(.rect(cornerRadius: 20))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Camera view")
     }
 
-    private func welcome(_ size: CGSize) -> some View {
-        let short = size.height < 365
+    private func message(_ size: CGSize?) -> some View {
+        Group {
+            if let error = cameraFailure {
+                failure(error)
+            } else {
+                welcome(size)
+            }
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    private func welcome(_ size: CGSize?) -> some View {
+        let short = (size?.height ?? 0) < 365
+        let artWidth = size.map { min($0.width * 0.59, $0.height * (short ? 0.45 : 0.48)) } ?? 150
         let starting = model.camera == .starting
         return VStack(spacing: 0) {
             Image(decorative: "WelcomeSnare")
                 .resizable().scaledToFit()
-                .frame(width: min(size.width * 0.59, size.height * (short ? 0.45 : 0.5)))
+                .frame(width: artWidth)
                 .padding(.bottom, short ? 6 : 10)
             Text("Ready to play?")
                 .font(.studio(short ? 26 : 29, .bold))
