@@ -44,10 +44,7 @@ final class StagePreviewUIView: UIView {
             clear()
             let layer = AVCaptureVideoPreviewLayer(session: session)
             layer.videoGravity = .resizeAspectFill
-            if let connection = layer.connection, connection.isVideoMirroringSupported {
-                connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = true
-            }
+            pinScannerView(layer.connection)
             self.layer.addSublayer(layer)
             captureLayer = layer
 
@@ -68,6 +65,18 @@ final class StagePreviewUIView: UIView {
         setNeedsLayout()
     }
 
+    /// Pins the preview to the view the frame scanner assumes: portrait (90°) and mirrored.
+    private func pinScannerView(_ connection: AVCaptureConnection?) {
+        guard let connection else { return }
+        if connection.isVideoRotationAngleSupported(90), connection.videoRotationAngle != 90 {
+            connection.videoRotationAngle = 90
+        }
+        if connection.isVideoMirroringSupported, !connection.isVideoMirrored {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = true
+        }
+    }
+
     func clear() {
         displayLink?.invalidate()
         displayLink = nil
@@ -84,12 +93,7 @@ final class StagePreviewUIView: UIView {
         CATransaction.setDisableActions(true)
         if let captureLayer {
             captureLayer.frame = bounds
-            if let connection = captureLayer.connection, connection.isVideoMirroringSupported {
-                connection.automaticallyAdjustsVideoMirroring = false
-                if !connection.isVideoMirrored {
-                    connection.isVideoMirrored = true
-                }
-            }
+            pinScannerView(captureLayer.connection)
         }
         // A transformed layer is positioned with bounds and position, not frame.
         frameLayer?.bounds = CGRect(origin: .zero, size: bounds.size)

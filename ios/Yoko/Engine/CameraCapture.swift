@@ -29,7 +29,10 @@ final class CameraCapture: NSObject, @unchecked Sendable {
 
     private var videoInput: AVCaptureDeviceInput?
     private var videoOutput: AVCaptureVideoDataOutput?
-    private var activeOrientation: FrameOrientation = .rotate90Clockwise
+    /// The app is portrait-only and `StagePreviewView` pins its preview to 90°, so frames always
+    /// rotate to portrait. Following the physical device orientation would break the coordinate
+    /// contract whenever the camera starts with the phone flat or sideways.
+    private let activeOrientation: FrameOrientation = .rotate90Clockwise
     private var observers: [any NSObjectProtocol] = []
     private var isStopping = false
     private var configured = false
@@ -58,13 +61,11 @@ final class CameraCapture: NSObject, @unchecked Sendable {
         let device = discoverFrontCamera()
         guard let device else { throw .notFound }
 
-        let orientation = resolveSensorOrientation(for: device)
-
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 captureQueue.async { [self] in
                     do {
-                        try configureAndStartLocked(device: device, orientation: orientation)
+                        try configureAndStartLocked(device: device)
                         continuation.resume()
                     } catch {
                         continuation.resume(throwing: error)
@@ -115,21 +116,8 @@ final class CameraCapture: NSObject, @unchecked Sendable {
         return discovery.devices.first
     }
 
-    private func resolveSensorOrientation(for device: AVCaptureDevice) -> FrameOrientation {
-        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
-        let angle = Int(coordinator.videoRotationAngleForHorizonLevelCapture.rounded()) % 360
-        switch angle {
-        case 0: return .up
-        case 90: return .rotate90Clockwise
-        case 180: return .rotate180
-        case 270: return .rotate270Clockwise
-        default: return .rotate90Clockwise
-        }
-    }
-
-    private func configureAndStartLocked(device: AVCaptureDevice, orientation: FrameOrientation) throws(CameraFailure) {
+    private func configureAndStartLocked(device: AVCaptureDevice) throws(CameraFailure) {
         isStopping = false
-        activeOrientation = orientation
 
         if !configured {
             session.beginConfiguration()
@@ -297,6 +285,11 @@ final class CameraCapture: NSObject, @unchecked Sendable {
             self.captureQueue.async {
                 guard !self.isStopping else { return }
                 let reason = reasonRaw.flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+                if reason == .videoDeviceNotAvailableInBackground {
+                    // The session resumes by itself when the app returns to the foreground.
+                    cameraLog.info("Capture session paused in the background")
+                    return
+                }
                 let failure: CameraFailure = (reason == .videoDeviceInUseByAnotherClient) ? .inUse : .interrupted
                 cameraLog.warning("Capture session interrupted (reason=\(reasonRaw ?? -1))")
                 self.onStopped(failure)
