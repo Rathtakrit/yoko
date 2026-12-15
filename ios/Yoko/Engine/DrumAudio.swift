@@ -37,6 +37,7 @@ final class DrumAudio: @unchecked Sendable {
 
     /// Configures `AVAudioSession`, decodes samples into the output format, and starts the engine.
     func start() {
+        renderState.setAcceptingTriggers(true)
         controlQueue.async { [self] in
             started = true
             interrupted = false
@@ -46,6 +47,7 @@ final class DrumAudio: @unchecked Sendable {
 
     /// Stops playback and silences active voices.
     func stop() {
+        renderState.setAcceptingTriggers(false)
         controlQueue.async { [self] in
             started = false
             engine.stop()
@@ -176,12 +178,14 @@ final class DrumAudio: @unchecked Sendable {
         switch type {
         case .began:
             interrupted = true
+            renderState.setAcceptingTriggers(false)
             audioLog.info("DrumAudio interruption began")
         case .ended:
             interrupted = false
             let shouldResume = optionsRaw.map { AVAudioSession.InterruptionOptions(rawValue: $0).contains(.shouldResume) } ?? true
             audioLog.info("DrumAudio interruption ended (shouldResume=\(shouldResume))")
             if started {
+                renderState.setAcceptingTriggers(true)
                 startEngineLocked()
             }
         @unknown default:
@@ -379,6 +383,7 @@ private final class AudioRenderState: @unchecked Sendable {
     private let ringBuffer: UnsafeMutablePointer<TriggerEvent>
     private let writeIndex = Atomic<UInt32>(0)
     private let readIndex = Atomic<UInt32>(0)
+    private let acceptingTriggers = Atomic<Bool>(false)
 
     // Owned exclusively by the render thread while engine is running.
     private let voices: UnsafeMutablePointer<MixerVoice>
@@ -419,7 +424,13 @@ private final class AudioRenderState: @unchecked Sendable {
         readIndex.store(w, ordering: .releasing)
     }
 
+    /// Off while the engine is stopped or interrupted, so queued hits cannot all play at once on restart.
+    func setAcceptingTriggers(_ accepting: Bool) {
+        acceptingTriggers.store(accepting, ordering: .relaxed)
+    }
+
     func enqueue(zone: ZoneID, gain: Float) {
+        guard acceptingTriggers.load(ordering: .relaxed) else { return }
         let zoneIndex: Int32 = switch zone {
         case .hihat: 0
         case .snare: 1
