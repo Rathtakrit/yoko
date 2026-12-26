@@ -3,6 +3,7 @@ import { availableParallelism } from 'node:os';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { buildParityFixture } from './parity';
 import { createPipeline } from './pipeline';
 import { markdown } from './report';
 import { heldOutScenarios, tuningScenarios, type Scenario } from './scenarios';
@@ -40,7 +41,8 @@ async function scoreAll(list: readonly Scenario[]): Promise<ScenarioScore[]> {
 /**
  * `--held-out` adds the held-out set, `--only <text>` filters by name, `--save <file>` writes the
  * scores and `--compare <file>` prints them as before → after. `--video <scenario> <file.y4m>`
- * writes one scenario as a camera feed for a browser test instead of scoring.
+ * writes one scenario as a camera feed for a browser test instead of scoring. `--fixture <file>`
+ * writes the results that the native port must match.
  */
 async function main(args: readonly string[]): Promise<void> {
   const value = (flag: string, offset = 1) => {
@@ -56,6 +58,12 @@ async function main(args: readonly string[]): Promise<void> {
     const out = createWriteStream(file);
     for (const chunk of encodeY4m(scenario.scene, 360, 640)) out.write(chunk);
     out.end();
+    return;
+  }
+
+  const fixture = value('--fixture');
+  if (fixture) {
+    writeFileSync(fixture, `${JSON.stringify(buildParityFixture(tuningScenarios()))}\n`);
     return;
   }
 

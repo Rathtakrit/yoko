@@ -6,6 +6,7 @@ import {
   KickMotionDetector,
   MarkerTrackManager,
   sampleColorRangeFromPatch,
+  type BlobDetectionResult,
   type HitEvent,
   type ZoneId,
 } from '../core';
@@ -32,7 +33,7 @@ export interface Pipeline {
 }
 
 /** Runs the shipped tracking code in the same order as `processVideoFrame` in `src/main.ts`. */
-export function createPipeline(): Pipeline {
+export function createPipeline(onDetect?: (found: BlobDetectionResult, nowMs: number) => void): Pipeline {
   const blobs = new BlobTracker();
   const tracks = new MarkerTrackManager();
   const detector = new HitDetector();
@@ -45,7 +46,9 @@ export function createPipeline(): Pipeline {
       calibration.stick = sampleColorRangeFromPatch(rgba, width, height, x, y, 3, 18);
     },
     frame(rgba, nowMs) {
-      const markers = tracks.update(blobs.detect(rgba, width, height, calibration), nowMs);
+      const found = blobs.detect(rgba, width, height, calibration);
+      onDetect?.(found, nowMs);
+      const markers = tracks.update(found, nowMs);
       const hits: HitEvent[] = detector.process(markers, DEFAULT_ZONES, nowMs, { enableColorKick: false });
       const motion = kick.process(rgba, width, height, DEFAULT_ZONES.kick, DEFAULT_KICK_CONFIG, nowMs, blobs.getMask());
       if (motion.hit) hits.push(motion.hit);

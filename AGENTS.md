@@ -14,6 +14,7 @@
 - `npm test`: Run Vitest unit tests and performance benchmarks.
 - `npm run build`: Build static assets into `dist/`.
 - `npm run score`: Score the tracker on the synthetic tuning scenarios. Run it before and after every tracking change: `-- --save .worker/before.json`, then `-- --compare .worker/before.json`. Add `--held-out` once a change is settled, and never tune against that set. Results are synthetic, so do not present them as real-world accuracy.
+- `npm run score -- --fixture src/bench/fixtures/parity.json`: Rewrite the results that the native app must match. Run it when a tracking change is meant to alter them, and copy the file to the native repository with the matching change.
 
 ## Coordinate Contract
 
