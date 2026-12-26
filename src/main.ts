@@ -323,7 +323,7 @@ function handleHits(hits: HitEvent[]): void {
       hit.tracker === 'kick-motion'
         ? 0.88
         : Math.min(1, Math.max(0.2, Math.abs(hit.vy) / 2.8));
-    audio.play(hit.zone, intensity);
+    audio.play(hit.zone, intensity, hit.soundMs - performance.now());
     recorder.recordHit(hit);
   }
 }

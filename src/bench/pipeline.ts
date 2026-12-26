@@ -51,7 +51,7 @@ export function createPipeline(): Pipeline {
       if (motion.hit) hits.push(motion.hit);
       return {
         tips: [markers['stick-0'], markers['stick-1']].map((m) => ({ shown: m.visible || m.predicted, x: m.x, y: m.y })),
-        hits: hits.map((h) => ({ zone: h.zone, soundMs: h.timestampMs, speed: h.vy })),
+        hits: hits.map((h) => ({ zone: h.zone, soundMs: h.soundMs, speed: h.vy })),
       };
     },
   };

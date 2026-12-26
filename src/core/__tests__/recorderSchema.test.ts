@@ -97,6 +97,7 @@ describe('recorderSchema', () => {
       zone: 'hihat',
       tracker: 'stick-0',
       timestampMs: 1016.5,
+      soundMs: 1016.5,
       x: 0.25,
       y: 0.22,
       vy: 7.2,

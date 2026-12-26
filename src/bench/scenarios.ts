@@ -220,10 +220,10 @@ function crossing(name: string, camera: CameraModel, feel: Feel, tempo: number):
 }
 
 /** Real strokes mixed with strokes pulled back just above the drum. */
-function cancelled(name: string, camera: CameraModel, feel: Feel): Scenario {
+function cancelled(name: string, camera: CameraModel, feel: Feel, downMs = 120): Scenario {
   const random = createRandom(feel.seed);
   const mix = (zone: ZoneId, offset: number): Beat[] =>
-    Array.from({ length: 16 }, (_, i) => ({ atMs: START_MS + offset + i * 420, zone: i % 3 === 1 ? zone : null, height: 0.2, downMs: 120 }));
+    Array.from({ length: 16 }, (_, i) => ({ atMs: START_MS + offset + i * 420, zone: i % 3 === 1 ? zone : null, height: 0.2, downMs }));
   return {
     name,
     calibrate: 'here',
@@ -310,6 +310,8 @@ export function tuningScenarios(): Scenario[] {
     singles('orange tape near skin, dim 60 fps', dim(60), { seed: 36, tempo: 0, tape: ORANGE }, 6),
     cancelled('cancelled strokes 60 fps', indoor(60), { seed: 20, tempo: 0 }),
     cancelled('cancelled strokes 30 fps', indoor(30), { seed: 21, tempo: 0 }),
+    cancelled('fast cancelled strokes 30 fps', indoor(30), { seed: 33, tempo: 0 }, 85),
+    cancelled('dim cancelled strokes 30 fps', dim(30), { seed: 34, tempo: 0 }, 100),
     flams('flams and unisons 60 fps', indoor(60), { seed: 22, tempo: 0 }),
     roll('single roll 60 fps', indoor(60), { seed: 23, tempo: 0 }, 12, 'single'),
     roll('double roll 60 fps', indoor(60), { seed: 24, tempo: 0 }, 11, 'double'),

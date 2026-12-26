@@ -30,8 +30,8 @@ function playSynthFallback(
   output: AudioNode,
   zone: ZoneId,
   gainLevel: number,
+  now: number,
 ): void {
-  const now = ctx.currentTime;
   const gain = ctx.createGain();
   gain.connect(output);
 
@@ -149,11 +149,13 @@ export class DrumAudioEngine {
     );
   }
 
-  play(zone: ZoneId, intensity = 0.85): void {
+  /** Plays a drum, `delayMs` from now if the hit was predicted ahead of its landing. */
+  play(zone: ZoneId, intensity = 0.85, delayMs = 0): void {
     if (!this.enabled) return;
     this.unlock();
     if (!this.ctx || !this.compressor) return;
 
+    const startAt = this.ctx.currentTime + Math.max(0, delayMs) / 1000;
     const gainLevel = velocityToGain(intensity);
     const buffer = this.buffers[zone];
 
@@ -164,10 +166,10 @@ export class DrumAudioEngine {
       gain.gain.value = gainLevel;
       source.connect(gain);
       gain.connect(this.compressor);
-      source.start(0);
+      source.start(startAt);
       return;
     }
 
-    playSynthFallback(this.ctx, this.compressor, zone, gainLevel);
+    playSynthFallback(this.ctx, this.compressor, zone, gainLevel, startAt);
   }
 }
