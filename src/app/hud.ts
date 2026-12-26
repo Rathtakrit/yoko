@@ -6,6 +6,8 @@ import {
   type KickMode,
   type ZoneId,
 } from '../core';
+import { cameraHelp, type CameraState } from './camera';
+import { platform } from './platform';
 
 export type UiMode = 'play' | 'pick-stick' | 'kick' | 'zones';
 
@@ -188,31 +190,31 @@ export class HudController {
     this.el.soundIconOff.classList.toggle('hidden', enabled);
   }
 
-  setCameraView(view: 'idle' | 'starting' | 'live' | 'error'): void {
+  setCameraView(state: CameraState): void {
+    const view = state.phase;
     this.el.stage.dataset.camera = view;
     this.el.cameraStatus.textContent = {
       idle: 'Camera off',
-      starting: 'Connecting',
+      requesting: 'Choose Allow to use your camera',
+      warming: 'Warming up camera…',
       live: 'Live',
+      interrupted: 'Camera paused',
       error: 'Camera off',
     }[view];
-    this.el.startCamera.disabled = view === 'starting';
-    this.el.startLabel.textContent = view === 'starting' ? 'Starting…' : 'Start camera';
-    this.el.cameraError.classList.toggle('hidden', view !== 'error');
+    const starting = view === 'requesting' || view === 'warming';
+    this.el.startCamera.disabled = starting;
+    this.el.startLabel.textContent = starting ? 'Starting…' : 'Start camera';
+    if (view === 'interrupted' || view === 'error') {
+      const [title, message] = cameraHelp(view === 'error' ? state.kind : view, platform());
+      this.el.cameraErrorTitle.textContent = title;
+      this.el.cameraErrorMessage.textContent = message;
+      this.el.retryCameraBtn.textContent = view === 'interrupted' ? 'Resume camera' : 'Retry camera';
+    }
+    this.el.cameraError.classList.toggle('hidden', view !== 'error' && view !== 'interrupted');
     this.el.perfText.textContent = '';
     this.el.hitBanner.classList.add('hidden');
-  }
-
-  markCameraStarted(nowMs: number): void {
-    this.cameraStartedAtMs = nowMs;
+    this.cameraStartedAtMs = view === 'live' ? performance.now() : null;
     this.frameTimestamps.length = 0;
-    this.setCameraView('live');
-  }
-
-  showCameraError(title: string, message: string): void {
-    this.el.cameraErrorTitle.textContent = title;
-    this.el.cameraErrorMessage.textContent = message;
-    this.setCameraView('error');
   }
 
   recordFramePerf(nowMs: number, processMs: number): void {
@@ -344,7 +346,7 @@ export class HudController {
 
     if (mode === 'zones') {
       this.el.modeTitle.textContent = 'Edit hit zones';
-      this.el.modeHint.textContent = 'Drag a zone to move it or a corner to resize it. Changes save automatically.';
+      this.el.modeHint.textContent = 'Drag a zone to move it or a corner to resize it.';
       this.el.modeSecondaryBtn.textContent = 'Reset layout';
       this.el.modeSecondaryBtn.classList.remove('hidden');
       return;
@@ -355,8 +357,8 @@ export class HudController {
       this.el.modeHint.textContent = !live
         ? 'Wrap both tips in the same bright tape. Start the camera to pick that color.'
         : calibration.stick
-          ? 'Tap a tip to sample again. Increase tolerance if a stick disappears.'
-          : 'Tap the bright tape on a stick tip in the camera view.';
+          ? 'Tap a tip again or adjust the tolerance.'
+          : 'Tap the bright tape on a stick tip.';
 
       if (calibration.stick) {
         this.el.toleranceRow.classList.remove('hidden');
@@ -390,7 +392,7 @@ export class HudController {
       } else {
         this.el.modeHint.textContent = calibration.foot
           ? 'Tap video to sample again, or adjust tolerance.'
-          : 'Tap the tape on your foot in the camera view.';
+          : 'Tap the tape on your foot.';
       }
 
       if (calibration.foot) {
@@ -404,7 +406,7 @@ export class HudController {
     }
 
     const motion = kick.mode === 'stomp' ? 'Stomp down' : 'Shake your leg';
-    this.el.modeHint.textContent = `Place the kick zone over your right knee or foot. ${motion} to play.`;
+    this.el.modeHint.textContent = `${motion} with your knee or foot in the kick zone.`;
     this.el.sensitivityRow.classList.remove('hidden');
     this.el.sensitivitySlider.value = String(kick.sensitivity);
     this.el.sensitivityValue.textContent = String(kick.sensitivity);
@@ -422,7 +424,6 @@ export class HudController {
   setRecordingState(recording: boolean, elapsedMs = 0): void {
     const label = recording ? `Stop · ${formatDurationClock(elapsedMs)}` : 'Record';
     if (this.el.recLabel.textContent === label) return;
-    this.el.stopCamera.disabled = recording;
     this.el.recBtn.classList.toggle('is-recording', recording);
     this.el.recLabel.textContent = label;
     this.el.recBtn.setAttribute('aria-label', recording ? 'Stop recording' : 'Start recording');
