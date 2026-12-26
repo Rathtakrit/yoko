@@ -1,12 +1,5 @@
 import type { ZoneId } from '../core';
-
-const SAMPLE_URLS: Record<ZoneId, string> = {
-  hihat: './sounds/hihat.wav',
-  snare: './sounds/snare.wav',
-  kick: './sounds/kick.wav',
-};
-
-const ZONE_IDS: readonly ZoneId[] = ['hihat', 'snare', 'kick'];
+import { SampleBank } from './sampleBank';
 
 function clamp(val: number, min: number, max: number): number {
   return val < min ? min : val > max ? max : val;
@@ -87,12 +80,13 @@ function playSynthFallback(
 export class DrumAudioEngine {
   private ctx: AudioContext | null = null;
   private compressor: DynamicsCompressorNode | null = null;
-  private buffers: Partial<Record<ZoneId, AudioBuffer>> = {};
-  private loadStarted = false;
+  private readonly samples = new SampleBank();
   private enabled: boolean;
 
   constructor(enabled = true) {
     this.enabled = enabled;
+    void this.samples.load();
+    window.addEventListener('online', () => void this.samples.load());
   }
 
   isEnabled(): boolean {
@@ -101,16 +95,18 @@ export class DrumAudioEngine {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (enabled) {
-      this.unlock();
-    }
+    if (enabled) this.unlock();
   }
 
+  /**
+   * Starts the audio output, or restarts it after a phone call or a locked screen. Browsers only
+   * allow this during a tap or key press, so it runs on every one of them.
+   */
   unlock(): void {
-    const Ctor = getAudioContextCtor();
-    if (!Ctor) return;
-
+    if (!this.enabled) return;
     if (!this.ctx) {
+      const Ctor = getAudioContextCtor();
+      if (!Ctor) return;
       this.ctx = new Ctor({ latencyHint: 'interactive' });
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -10;
@@ -120,56 +116,28 @@ export class DrumAudioEngine {
       comp.connect(this.ctx.destination);
       this.compressor = comp;
     }
-
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
-    }
-
-    if (!this.loadStarted) {
-      this.loadStarted = true;
-      void this.loadSamples();
-    }
-  }
-
-  private async loadSamples(): Promise<void> {
-    if (!this.ctx || typeof fetch !== 'function') return;
-    const ctx = this.ctx;
-
-    await Promise.all(
-      ZONE_IDS.map(async (zone) => {
-        try {
-          const response = await fetch(SAMPLE_URLS[zone]);
-          if (!response.ok) return;
-          const arrayBuffer = await response.arrayBuffer();
-          this.buffers[zone] = await ctx.decodeAudioData(arrayBuffer);
-        } catch {
-          // Keep synth fallback active if sample fetch or decode fails
-        }
-      }),
-    );
+    // Safari reports `interrupted` as well as `suspended`.
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   /** Plays a drum, `delayMs` from now if the hit was predicted ahead of its landing. */
   play(zone: ZoneId, intensity = 0.85, delayMs = 0): void {
-    if (!this.enabled) return;
     this.unlock();
-    if (!this.ctx || !this.compressor) return;
+    if (!this.enabled || !this.ctx || !this.compressor) return;
 
     const startAt = this.ctx.currentTime + Math.max(0, delayMs) / 1000;
     const gainLevel = velocityToGain(intensity);
-    const buffer = this.buffers[zone];
-
-    if (buffer) {
-      const source = this.ctx.createBufferSource();
-      const gain = this.ctx.createGain();
-      source.buffer = buffer;
-      gain.gain.value = gainLevel;
-      source.connect(gain);
-      gain.connect(this.compressor);
-      source.start(startAt);
+    const buffer = this.samples.get(zone);
+    if (!buffer) {
+      playSynthFallback(this.ctx, this.compressor, zone, gainLevel, startAt);
       return;
     }
-
-    playSynthFallback(this.ctx, this.compressor, zone, gainLevel, startAt);
+    const source = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    source.buffer = buffer;
+    gain.gain.value = gainLevel;
+    source.connect(gain);
+    gain.connect(this.compressor);
+    source.start(startAt);
   }
 }

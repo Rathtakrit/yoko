@@ -2,3 +2,4 @@ Drum audio samples in this directory (hihat.wav, snare.wav, kick.wav) come from:
 GoogleChromeLabs/web-audio-samples (src/sounds/drum-samples/acoustic-kit/)
 https://github.com/GoogleChromeLabs/web-audio-samples
 Licensed under the Apache License, Version 2.0.
+Modified from the upstream 96 kHz stereo WAV files: resampled to 48 kHz 16-bit PCM WAV, stripped padding chunks, trimmed leading silence (> -40 dBFS) and trailing silence (< -70 dBFS) with a 5 ms fade-out, and converted identical-channel hihat.wav and snare.wav to mono (kick.wav kept stereo).
