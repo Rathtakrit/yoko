@@ -122,13 +122,12 @@ hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
 hud.syncMode(uiMode, state.calibration, state.kick);
 hud.setRecorderAvailable(false);
 
-const unlockAudioOnce = () => {
-  if (state.soundEnabled) {
-    audio.unlock();
-  }
-};
-window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
-window.addEventListener('keydown', unlockAudioOnce, { once: true });
+const unlockAudio = () => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && activeStream) audio.unlock();
+});
 
 els.guideBtn.addEventListener('click', () => els.guide.showModal());
 
