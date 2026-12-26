@@ -2,12 +2,14 @@ import {
   BlobTracker,
   DEFAULT_ZONES,
   HitDetector,
+  KickMotionDetector,
   MarkerTrackManager,
   sampleColorRangeFromPatch,
   type BlobDetectionResult,
   type CalibrationConfig,
   type ColorRange,
   type DetectedBlob,
+  type KickConfig,
 } from '../core';
 import { createPipeline, SCAN } from './pipeline';
 import { listFrames, SceneRenderer } from './render';
@@ -21,6 +23,7 @@ import { tipAt } from './motion';
 export interface ParityFixture {
   clips: Clip[];
   plays: Play[];
+  legs: Leg[];
 }
 
 /** `[x, y, width, height, r, g, b, percent]` in scan pixels, mixed over what is already there. */
@@ -54,6 +57,15 @@ interface FrameResult {
 interface Play {
   name: string;
   frames: { nowMs: number; sticks: Blob[]; markers: Marker[]; hits: Hit[] }[];
+}
+
+/** A bare leg in the kick zone. `expected` is `[level, signedFlow, energy, armed, hit]`. */
+interface Leg {
+  name: string;
+  noise: number;
+  room: [number, number, number];
+  kick: KickConfig;
+  frames: { nowMs: number; boxes: Box[]; expected: [number, number, number, boolean, boolean] }[];
 }
 
 const { width, height } = SCAN;
@@ -137,6 +149,19 @@ export function runPlay(play: { name: string; frames: { nowMs: number; sticks: B
   };
 }
 
+export function runLeg(leg: Omit<Leg, 'frames'> & { frames: { nowMs: number; boxes: Box[] }[] }): Leg {
+  const detector = new KickMotionDetector();
+  return {
+    ...leg,
+    frames: leg.frames.map(({ nowMs, boxes }, i) => {
+      const { level, signedFlow, energy, armed, hit } = detector.process(
+        paint(leg, i, boxes), width, height, DEFAULT_ZONES.kick, leg.kick, nowMs,
+      );
+      return { nowMs, boxes, expected: [round(level), round(signedFlow), round(energy), armed, hit !== null] };
+    }),
+  };
+}
+
 /** A tip that falls from `top` to `low` every `period` frames, drawn as a streak while it moves. */
 function tipBox(frame: number, x: number, top: number, low: number, period: number, shift: number, color: [number, number, number]): Box {
   const at = (f: number) => {
@@ -196,6 +221,39 @@ function clips(): Clip[] {
   ];
 }
 
+/** A light knee over a dark floor. Its top edge follows `[time, row]` points and is three rows soft. */
+function legFrames(fps: number, path: readonly [number, number][]): { nowMs: number; boxes: Box[] }[] {
+  const frames: { nowMs: number; boxes: Box[] }[] = [];
+  for (let i = 0; (i * 1000) / fps < path[path.length - 1][0]; i++) {
+    const ms = (i * 1000) / fps;
+    const next = path.findIndex(([at]) => at > ms);
+    const [[fromMs, from], [toMs, to]] = [path[next - 1], path[next]];
+    const edge = from + ((to - from) * (ms - fromMs)) / (toMs - fromMs);
+    const row = Math.floor(edge);
+    const soft = (k: number) => Math.round((100 * (k + 1 - (edge - row))) / 3);
+    const at = (y: number, h: number, percent: number): Box => [50, y, 62, h, 158, 132, 112, percent];
+    frames.push({
+      nowMs: 1000 + round(ms),
+      boxes: [at(row, 1, soft(0)), at(row + 1, 1, soft(1)), at(row + 2, 1, soft(2)), at(row + 3, height - row - 3, 100)],
+    });
+  }
+  return frames;
+}
+
+function legs(): Leg[] {
+  // A light tap, a leg being lowered, a stomp and a quick pair.
+  const path: [number, number][] = [
+    [0, 86], [150, 86], [270, 84], [310, 86], [450, 86], [570, 82], [870, 86],
+    [950, 86], [1070, 81], [1140, 86], [1210, 82], [1270, 86], [1400, 86],
+  ];
+  const room: [number, number, number] = [44, 42, 40];
+  return [
+    runLeg({ name: 'stomp 60 fps', noise: 4, room, kick: { mode: 'stomp', sensitivity: 5 }, frames: legFrames(60, path) }),
+    runLeg({ name: 'stomp 30 fps, sensitive', noise: 9, room, kick: { mode: 'stomp', sensitivity: 8 }, frames: legFrames(30, path) }),
+    runLeg({ name: 'shake 120 fps', noise: 3, room, kick: { mode: 'shake', sensitivity: 9 }, frames: legFrames(120, path) }),
+  ];
+}
+
 function play(scenario: Scenario): Play {
   const { scene } = scenario;
   const renderer = new SceneRenderer(scene, width, height);
@@ -209,5 +267,5 @@ function play(scenario: Scenario): Play {
 
 export function buildParityFixture(scenarios: readonly Scenario[]): ParityFixture {
   const names = ['crossing 60 fps', 'same-colour poster', 'occlusion 60 fps', 'double roll 60 fps', 'dim cancelled strokes 30 fps'];
-  return { clips: clips(), plays: scenarios.filter((s) => names.includes(s.name)).map(play) };
+  return { clips: clips(), plays: scenarios.filter((s) => names.includes(s.name)).map(play), legs: legs() };
 }

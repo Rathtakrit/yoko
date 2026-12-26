@@ -118,13 +118,17 @@ export interface KickStroke {
   /** How far the knee rises before the stomp, in stage heights. */
   lift: number;
   downMs: number;
+  /** How long the knee takes to rise. */
+  upMs?: number;
+  /** The leg is only being lowered or shifted, so no drum should sound. */
+  silent?: boolean;
 }
 
 /** Knee height offset at time `t`: negative while the leg is lifted, zero with the foot down. */
 export function kneeOffset(kicks: readonly KickStroke[], t: number): number {
   let offset = 0.0012 * Math.sin(t * 0.006);
   for (const kick of kicks) {
-    const upMs = 170;
+    const upMs = kick.upMs ?? 170;
     const topMs = kick.atMs - kick.downMs;
     if (t <= topMs - upMs || t >= kick.atMs) continue;
     offset -= t < topMs

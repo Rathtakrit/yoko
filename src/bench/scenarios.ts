@@ -132,6 +132,30 @@ function kicks(random: () => number, stepMs: number, count: number, offsetMs = 0
   }));
 }
 
+/** Small taps with the heel down, the way most people play while sitting. */
+function lightKicks(random: () => number, stepMs: number, count: number): KickStroke[] {
+  return kicks(random, stepMs, count).map((k) => ({ ...k, lift: 0.014 + random() * 0.006 }));
+}
+
+/** Pairs of quick kicks. */
+function doubleKicks(random: () => number, stepMs: number, gapMs: number, count: number): KickStroke[] {
+  return Array.from({ length: count * 2 }, (_, i) => ({
+    atMs: START_MS + Math.floor(i / 2) * stepMs + (i % 2) * gapMs,
+    lift: 0.024 + random() * 0.008,
+    downMs: gapMs * 0.45,
+    upMs: i % 2 ? gapMs * 0.5 : 120,
+  }));
+}
+
+/** A leg that lifts and settles slowly, with a real kick now and then. */
+function restlessLeg(random: () => number, count: number): KickStroke[] {
+  return Array.from({ length: count }, (_, i) =>
+    i % 3 === 2
+      ? { atMs: START_MS + i * 900, lift: 0.04, downMs: 90 }
+      : { atMs: START_MS + i * 900, lift: 0.025 + random() * 0.02, downMs: 420 + random() * 150, upMs: 300, silent: true },
+  );
+}
+
 interface Feel {
   seed: number;
   tempo: number;
@@ -323,6 +347,17 @@ export function tuningScenarios(): Scenario[] {
     singles('pink tape over blue shirt', indoor(30), { seed: 31, tempo: 0, tape: PINK, shirt: '#2d4fa0' }, 6),
     groove('kick groove 60 fps', indoor(60), { seed: 27, tempo: 100 }, { kicks: kicks(kickRandom, 600, 8) }),
     groove('kick groove dim 30 fps', dim(30), { seed: 28, tempo: 90 }, { kicks: kicks(kickRandom, 667, 7) }),
+    groove('light kicks 30 fps', indoor(30), { seed: 40, tempo: 100 }, { kicks: lightKicks(kickRandom, 600, 8) }),
+    groove('light kicks 60 fps', indoor(60), { seed: 41, tempo: 100 }, { kicks: lightKicks(kickRandom, 600, 8) }),
+    groove('light kicks 120 fps', bright(120), { seed: 42, tempo: 100 }, { kicks: lightKicks(kickRandom, 600, 8) }),
+    groove('light kicks dim 30 fps', dim(30), { seed: 43, tempo: 100 }, { kicks: lightKicks(kickRandom, 600, 8) }),
+    groove('double kicks 60 fps', indoor(60), { seed: 44, tempo: 100 }, { kicks: doubleKicks(kickRandom, 800, 140, 6) }),
+    groove('double kicks 30 fps', indoor(30), { seed: 45, tempo: 100 }, { kicks: doubleKicks(kickRandom, 800, 160, 6) }),
+    groove('restless leg 30 fps', indoor(30), { seed: 46, tempo: 100 }, { kicks: restlessLeg(kickRandom, 7) }),
+    groove('restless leg 60 fps', indoor(60), { seed: 47, tempo: 100 }, { kicks: restlessLeg(kickRandom, 7) }),
+    groove('restless leg 120 fps', bright(120), { seed: 48, tempo: 100 }, { kicks: restlessLeg(kickRandom, 7) }),
+    groove('restless leg dim 60 fps', dim(60), { seed: 49, tempo: 100 }, { kicks: restlessLeg(kickRandom, 7) }),
+    groove('restless leg dim 24 fps', dim(24), { seed: 50, tempo: 80 }, { kicks: restlessLeg(kickRandom, 7) }),
   ];
 }
 
@@ -354,5 +389,9 @@ export function heldOutScenarios(): Scenario[] {
     groove('wide stage 60 fps', indoor(60), { seed: 119, tempo: 110 }, { aspect: 0.95 }),
     groove('kick groove 120 fps', bright(120), { seed: 120, tempo: 116 }, { kicks: kicks(kickRandom, 517, 9) }),
     groove('kick groove 30 fps', indoor(30), { seed: 121, tempo: 100, tape: PINK }, { kicks: kicks(kickRandom, 600, 8, 300) }),
+    groove('light kicks 60 fps, dropped frames', { ...indoor(60), dropRate: 0.1, burstRate: 0.015, jitterMs: 5 }, { seed: 130, tempo: 92 }, { kicks: lightKicks(kickRandom, 652, 8) }),
+    groove('light kicks dim 60 fps', dim(60), { seed: 131, tempo: 104, tape: PINK }, { kicks: lightKicks(kickRandom, 577, 8) }),
+    groove('double kicks 120 fps', bright(120), { seed: 132, tempo: 96 }, { kicks: doubleKicks(kickRandom, 760, 130, 6) }),
+    groove('restless leg dim 30 fps', dim(30), { seed: 133, tempo: 88 }, { kicks: restlessLeg(kickRandom, 7) }),
   ];
 }

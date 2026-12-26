@@ -36,56 +36,36 @@ describe('KickMotionDetector', () => {
   const stompConfig: KickConfig = { mode: 'stomp', sensitivity: 5 };
   const shakeConfig: KickConfig = { mode: 'shake', sensitivity: 5 };
 
-  it('ignores upward leg lift and triggers once on downward stomp with cooldown', () => {
+  /** Plays leg positions given as [time, edge row], sampled at `fps`, and counts the kicks. */
+  function play(fps: number, path: readonly [number, number][]): number {
     const detector = new KickMotionDetector();
+    let kicks = 0;
+    for (let ms = 0; ms <= path[path.length - 1][0]; ms += 1000 / fps) {
+      const next = path.findIndex(([at]) => at > ms);
+      const [fromMs, from] = path[Math.max(0, next - 1)];
+      const [toMs, to] = path[next < 0 ? path.length - 1 : next];
+      const edge = toMs > fromMs ? from + ((to - from) * (ms - fromMs)) / (toMs - fromMs) : to;
+      if (detector.process(renderThighFrame(edge), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, 1000 + ms).hit) kicks++;
+    }
+    return kicks;
+  }
 
-    // Baseline frame
-    let sample = detector.process(
-      renderThighFrame(88),
-      WIDTH,
-      HEIGHT,
-      DEFAULT_ZONES.kick,
-      stompConfig,
-      100,
-    );
-    expect(sample.hit).toBeNull();
+  it.each([30, 60, 120])('plays one kick per stomp at %i fps, not on the lift', (fps) => {
+    expect(play(fps, [[0, 88], [200, 88], [350, 84], [500, 84]])).toBe(0);
+    expect(play(fps, [[0, 88], [200, 88], [350, 84], [430, 88], [800, 88]])).toBe(1);
+  });
 
-    // Upward lift (edge moves up from y=88 to y=84): negative flow, 0 hits
-    sample = detector.process(
-      renderThighFrame(84),
-      WIDTH,
-      HEIGHT,
-      DEFAULT_ZONES.kick,
-      stompConfig,
-      116,
-    );
-    expect(sample.signedFlow).toBeLessThan(0);
-    expect(sample.hit).toBeNull();
+  it.each([30, 60, 120])('hears a light tap but not a leg being lowered at %i fps', (fps) => {
+    expect(play(fps, [[0, 86], [200, 86], [350, 84], [390, 86], [800, 86]])).toBe(1);
+    expect(play(fps, [[0, 88], [200, 88], [350, 84], [650, 88], [900, 88]])).toBe(0);
+  });
 
-    // Downward stomp (edge moves down from y=84 to y=88): fires 1 kick hit
-    sample = detector.process(
-      renderThighFrame(88),
-      WIDTH,
-      HEIGHT,
-      DEFAULT_ZONES.kick,
-      stompConfig,
-      132,
-    );
-    expect(sample.signedFlow).toBeGreaterThan(0);
-    expect(sample.hit).not.toBeNull();
-    expect(sample.hit?.zone).toBe('kick');
-    expect(sample.hit?.tracker).toBe('kick-motion');
+  it('hears a big stomp that jumps several rows between frames', () => {
+    expect(play(30, [[0, 85], [200, 85], [260, 95], [600, 95]])).toBe(1);
+  });
 
-    // Immediate next frame within 150ms cooldown does not re-trigger
-    sample = detector.process(
-      renderThighFrame(92),
-      WIDTH,
-      HEIGHT,
-      DEFAULT_ZONES.kick,
-      stompConfig,
-      148,
-    );
-    expect(sample.hit).toBeNull();
+  it('plays quick double kicks', () => {
+    expect(play(60, [[0, 88], [200, 84], [260, 88], [330, 84], [390, 88], [700, 88]])).toBe(2);
   });
 
   it('rejects uniform room exposure changes and stick-masked pixels', () => {
@@ -138,6 +118,10 @@ describe('KickMotionDetector', () => {
       stickMask,
     );
     expect(maskedSample.hit).toBeNull();
+
+    // What appears where a stick just was says nothing about the leg
+    const uncovered = detector.process(renderThighFrame(93), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, 249);
+    expect(uncovered.hit).toBeNull();
   });
 
   it('triggers on sharp motion energy in shake mode and respects cooldown', () => {
