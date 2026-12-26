@@ -190,6 +190,60 @@ describe('HitDetector + MarkerTrackManager', () => {
     expect(hits.map((h) => h.zone)).toEqual(['snare']);
   });
 
+  describe('strokes', () => {
+    const blob = (x: number, y: number) => ({ x, y, area: 25, mass: 25, peak: 1, minX: x, minY: y, maxX: x, maxY: y });
+
+    /** Plays one path per stick, sampled at `fps`, and returns the hits. */
+    function play(paths: ((ms: number) => [number, number])[], totalMs: number, fps = 60): HitEvent[] {
+      const tracks = new MarkerTrackManager();
+      const detector = new HitDetector();
+      const hits: HitEvent[] = [];
+      for (let t = 0; t <= totalMs; t += 1000 / fps) {
+        const sticks = paths.map((path) => blob(...path(t)));
+        hits.push(...stepTrackingAndHits(tracks, detector, { sticks, foot: null, durationMs: 0 }, 1000 + t));
+      }
+      return hits;
+    }
+
+    /** Falls faster and faster from `top`, lands at `low` on every `periodMs`, and bounces back. */
+    const bounce = (x: number, top: number, low: number, periodMs: number, downMs: number, shiftMs = 0) =>
+      (ms: number): [number, number] => {
+        const phase = (ms + periodMs - shiftMs) % periodMs;
+        const left = periodMs - phase;
+        if (left < downMs) return [x, top + (low - top) * (1 - left / downMs) ** 2];
+        return [x, low - (low - top) * Math.min(1, phase / (periodMs - downMs))];
+      };
+
+    it('sounds shortly before the landing at 30 and at 60 frames per second', () => {
+      for (const fps of [30, 60]) {
+        const hits = play([bounce(0.25, 0.06, 0.27, 400, 130)], 2300, fps);
+        expect(hits).toHaveLength(5);
+        for (const hit of hits.slice(1)) {
+          const early = 400 - ((hit.soundMs - 1000) % 400);
+          expect(early).toBeGreaterThan(5);
+          expect(early).toBeLessThan(45);
+          expect(hit.soundMs).toBeGreaterThanOrEqual(hit.timestampMs);
+        }
+      }
+    });
+
+    it('plays both sticks on one drum 25 ms apart', () => {
+      const hits = play([bounce(0.62, 0.06, 0.27, 500, 120), bounce(0.84, 0.06, 0.27, 500, 120, 25)], 900);
+      const last = hits.filter((h) => h.timestampMs > 1200);
+      expect(last.map((h) => [h.zone, h.tracker])).toEqual([['snare', 'stick-0'], ['snare', 'stick-1']]);
+    });
+
+    it('plays every stroke of a fast one-handed roll that never leaves the drum', () => {
+      const hits = play([bounce(0.25, 0.2, 0.28, 90, 45)], 90 * 10 + 40, 120);
+      expect(hits).toHaveLength(10);
+    });
+
+    it('stays silent when a stroke is pulled back above the drum', () => {
+      const pulled = (ms: number): [number, number] => [0.25, 0.09 - 0.09 * Math.cos((ms / 300) * 2 * Math.PI) * 0.4];
+      for (const fps of [24, 30, 60]) expect(play([pulled], 3000, fps)).toHaveLength(0);
+    });
+  });
+
   it('skips color kick detection when enableColorKick is false', () => {
     const tracks = new MarkerTrackManager();
     const detector = new HitDetector();
