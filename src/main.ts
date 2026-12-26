@@ -6,6 +6,7 @@ import {
   KickMotionDetector,
   MarkerTrackManager,
   sampleColorRangeFromPatch,
+  StrikeDynamics,
   withHueTolerance,
   type ColorRole,
   type HitEvent,
@@ -42,6 +43,9 @@ const blobTracker = new BlobTracker();
 const trackManager = new MarkerTrackManager();
 const hitDetector = new HitDetector();
 const kickMotion = new KickMotionDetector();
+const stickDynamics = new StrikeDynamics();
+/** A marked foot or knee moves much less than a stick tip. */
+const footDynamics = new StrikeDynamics(1.2);
 const overlay = new OverlayRenderer();
 const recorder = new DatasetRecorder();
 
@@ -316,15 +320,17 @@ overlayCanvas.addEventListener('pointerdown', (ev: PointerEvent) => {
   hud.syncMode(uiMode, state.calibration, state.kick);
 });
 
+function strikeLevel(hit: HitEvent): number {
+  // Motion in the kick zone says when the foot lands, but not how hard.
+  if (hit.tracker === 'kick-motion') return 0.85;
+  return (hit.tracker === 'foot' ? footDynamics : stickDynamics).level(hit.vy);
+}
+
 function handleHits(hits: HitEvent[]): void {
   for (const hit of hits) {
     zoneFlashMs[hit.zone] = hit.timestampMs;
     hud.registerHit(hit);
-    const intensity =
-      hit.tracker === 'kick-motion'
-        ? 0.88
-        : Math.min(1, Math.max(0.2, Math.abs(hit.vy) / 2.8));
-    audio.play(hit.zone, intensity, hit.soundMs - performance.now());
+    audio.play(hit.zone, strikeLevel(hit), hit.soundMs - performance.now());
     recorder.recordHit(hit);
   }
 }
@@ -465,6 +471,8 @@ function stopCamera(): void {
   activeStream = null;
   latestScanImage = null;
   trackManager.reset();
+  stickDynamics.reset();
+  footDynamics.reset();
   latestMarkers = createInitialMarkers();
   pickReticle = null;
   latestKickMotionLevel = 0;
