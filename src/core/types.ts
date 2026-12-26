@@ -79,7 +79,10 @@ export interface BlobDetectionResult {
 export interface TrackedMarker {
   id: ColorTrackerId;
   role: ColorRole;
+  /** The tip was seen in this frame. */
   visible: boolean;
+  /** The tip was missed for a moment, so `x` and `y` continue its last movement. */
+  predicted: boolean;
   x: number;
   y: number;
   prevX: number | null;

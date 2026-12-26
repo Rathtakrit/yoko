@@ -50,7 +50,7 @@ export function createPipeline(): Pipeline {
       const motion = kick.process(rgba, width, height, DEFAULT_ZONES.kick, DEFAULT_KICK_CONFIG, nowMs, blobs.getMask());
       if (motion.hit) hits.push(motion.hit);
       return {
-        tips: [markers['stick-0'], markers['stick-1']].map((m) => ({ shown: m.visible, x: m.x, y: m.y })),
+        tips: [markers['stick-0'], markers['stick-1']].map((m) => ({ shown: m.visible || m.predicted, x: m.x, y: m.y })),
         hits: hits.map((h) => ({ zone: h.zone, soundMs: h.timestampMs, speed: h.vy })),
       };
     },

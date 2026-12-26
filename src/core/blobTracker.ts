@@ -57,7 +57,7 @@ function getNowMs(): number {
 }
 
 /**
- * Fast, preallocated RLE connected-component HSV blob tracker.
+ * Fast, preallocated RLE connected-component colour blob tracker.
  * Designed to process 160x120 frames in < 1ms without per-frame heap allocation.
  */
 export class BlobTracker {
@@ -381,9 +381,10 @@ export class BlobTracker {
           }
         }
       }
-      if (role === 1) shares[level >= 1 ? SHARE_BINS - 1 : (level * SHARE_BINS) | 0]++;
       mask[i] = role;
+      if (role === 0) continue;
       strength[i] = level;
+      if (role === 1) shares[level >= 1 ? SHARE_BINS - 1 : (level * SHARE_BINS) | 0]++;
     }
   }
 }

@@ -105,6 +105,32 @@ describe('BlobTracker', () => {
     expect(res.foot!.y).toBeCloseTo(95.5 / height, 2);
   });
 
+  it('finds a tip whose colour is smeared to a quarter by motion blur', () => {
+    const rgba = createBackgroundFrame(160, 120);
+    for (let y = 30; y < 54; y++) {
+      for (let x = 40; x < 45; x++) {
+        const p = (y * 160 + x) * 4;
+        rgba[p] = rgba[p] * 0.75 + 30 * 0.25;
+        rgba[p + 1] = rgba[p + 1] * 0.75 + 235 * 0.25;
+        rgba[p + 2] = rgba[p + 2] * 0.75 + 50 * 0.25;
+      }
+    }
+    const { sticks } = new BlobTracker().detect(rgba, 160, 120, TEST_CALIBRATION);
+    expect(sticks).toHaveLength(1);
+    expect(sticks[0].x).toBeCloseTo(42.5 / 160, 2);
+    expect(sticks[0].y).toBeCloseTo(42 / 120, 2);
+    expect(sticks[0].peak).toBeLessThan(0.4);
+  });
+
+  it('drops a large area of the same hue with weaker colour', () => {
+    const rgba = createBackgroundFrame(160, 120);
+    drawFilledCircle(rgba, 160, 120, 80, 70, 28, 95, 150, 100);
+    drawFilledCircle(rgba, 160, 120, 40, 30, 4, 30, 235, 50);
+    const { sticks } = new BlobTracker().detect(rgba, 160, 120, TEST_CALIBRATION);
+    expect(sticks).toHaveLength(1);
+    expect(sticks[0].x).toBeCloseTo(40.5 / 160, 2);
+  });
+
   it('processes 160x120 frames in < 2.0 ms on average', () => {
     const width = 160;
     const height = 120;
