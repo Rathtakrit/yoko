@@ -199,7 +199,7 @@ export function runScenario(scenario: Scenario, createPipeline: () => Pipeline):
   const beats = scene.sticks.flatMap((path) =>
     path.strokes.flatMap((k) => (k.zone ? [{ atMs: k.atMs, zone: k.zone, speed: strokeSpeed(k) }] : [])),
   );
-  const kickBeats = scene.kicks.map((k) => ({ atMs: k.atMs, zone: 'kick' as const, speed: k.lift / k.downMs }));
+  const kickBeats = scene.kicks.filter((k) => !k.silent).map((k) => ({ atMs: k.atMs, zone: 'kick' as const, speed: k.lift / k.downMs }));
   return {
     name: scenario.name,
     frames: samples.length,
