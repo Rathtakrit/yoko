@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../fixtures/parity.json';
-import { runClip, runPlay, type ParityFixture } from '../parity';
+import { runClip, runLeg, runPlay, type ParityFixture } from '../parity';
 
-const { clips, plays } = fixture as unknown as ParityFixture;
+const { clips, plays, legs } = fixture as unknown as ParityFixture;
 
 /**
  * The native app checks itself against the same file. When a tracking change is meant to alter
@@ -16,5 +16,9 @@ describe('results shared with the native app', () => {
 
   it.each(plays.map((play) => [play.name, play] as const))('tracks and plays: %s', (_, play) => {
     expect(runPlay(play)).toEqual(play);
+  });
+
+  it.each(legs.map((leg) => [leg.name, leg] as const))('hears the kick: %s', (_, leg) => {
+    expect(runLeg(leg)).toEqual(leg);
   });
 });
