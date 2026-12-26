@@ -9,7 +9,12 @@ beforeEach(() => {
   vi.stubGlobal(
     'OfflineAudioContext',
     class {
-      decodeAudioData = (bytes: ArrayBuffer) => Promise.resolve({ length: bytes.byteLength });
+      decodeAudioData = () => Promise.resolve(this.createBuffer());
+      createBuffer = () => ({
+        sampleRate: 48000,
+        getChannelData: () => new Float32Array(20000),
+        copyToChannel: () => {},
+      });
     },
   );
   fetchSample.mockReset().mockImplementation(async () => new Response(new Uint8Array(4)));
@@ -27,6 +32,7 @@ describe('SampleBank', () => {
     await bank.load();
     expect(fetchSample).toHaveBeenCalledTimes(3);
     expect(bank.get('snare')).not.toBeNull();
+    expect(bank.get('openHihat')).not.toBeNull();
   });
 
   it('keeps the drums that loaded and retries only the missing one', async () => {

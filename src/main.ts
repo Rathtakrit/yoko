@@ -6,6 +6,7 @@ import {
   MarkerTrackManager,
   sampleColorRangeFromPatch,
   StrikeDynamics,
+  strikesOpenHiHat,
   withHueTolerance,
   type ColorRole,
   type HitEvent,
@@ -357,7 +358,8 @@ function handleHits(hits: HitEvent[]): void {
   for (const hit of hits) {
     zoneFlashMs[hit.zone] = hit.timestampMs;
     hud.registerHit(hit);
-    audio.play(hit.zone, strikeLevel(hit), hit.soundMs - performance.now());
+    const open = state.openHihat && hit.zone === 'hihat' && strikesOpenHiHat(hit.x, state.zones);
+    audio.play(open ? 'openHihat' : hit.zone, strikeLevel(hit), hit.soundMs - performance.now());
     recorder.recordHit(hit);
   }
 }

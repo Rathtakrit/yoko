@@ -49,6 +49,7 @@ describe('app storage', () => {
       },
       kick: { mode: 'shake', sensitivity: 8 },
       soundEnabled: false,
+      openHihat: true,
     };
 
     savePersistedState(state, store);
@@ -64,6 +65,7 @@ describe('app storage', () => {
       zones: DEFAULT_ZONES,
       kick: DEFAULT_KICK_CONFIG,
       soundEnabled: true,
+      openHihat: false,
     });
 
     store.setItem(

@@ -4,5 +4,6 @@ export * from './blobTracker';
 export * from './stickAssociation';
 export * from './hitDetector';
 export * from './dynamics';
+export * from './hihat';
 export * from './kickMotion';
 export * from './recorderSchema';

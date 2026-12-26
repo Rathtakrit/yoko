@@ -19,6 +19,8 @@ export interface PersistedState {
   zones: Record<ZoneId, HitZone>;
   kick: KickConfig;
   soundEnabled: boolean;
+  /** The outer side of the hi-hat zone plays an open hi-hat. */
+  openHihat: boolean;
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -122,6 +124,7 @@ export function loadPersistedState(storage?: StorageLike | null): PersistedState
     zones: cloneDefaultZones(),
     kick: { ...DEFAULT_KICK_CONFIG },
     soundEnabled: true,
+    openHihat: false,
   };
 
   if (!store) return defaults;
@@ -166,6 +169,7 @@ export function loadPersistedState(storage?: StorageLike | null): PersistedState
     },
     kick: parseKickConfig(obj.kick),
     soundEnabled: typeof obj.soundEnabled === 'boolean' ? obj.soundEnabled : true,
+    openHihat: obj.openHihat === true,
   };
 }
 
