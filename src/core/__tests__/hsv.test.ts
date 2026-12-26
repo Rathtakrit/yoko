@@ -73,4 +73,14 @@ describe('hsv color utilities', () => {
     expect(tuned.hueTolerance).toBe(45);
     expect(rgbToHex(255, 16, 0)).toBe('#ff1000');
   });
+
+  it('samples a small tip when the tap lands beside it', () => {
+    const rgba = new Uint8ClampedArray(40 * 40 * 4).fill(90);
+    for (let y = 18; y < 21; y++) {
+      for (let x = 23; x < 26; x++) rgba.set([30, 230, 60, 255], (y * 40 + x) * 4);
+    }
+    const range = sampleColorRangeFromPatch(rgba, 40, 40, 20.5 / 40, 20.5 / 40);
+    expect(range.sampleHex).toBe('#1ee63c');
+    expect(hueDistance(range.hueCenter, 129)).toBeLessThan(4);
+  });
 });

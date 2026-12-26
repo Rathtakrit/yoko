@@ -56,6 +56,13 @@ export interface DetectedBlob {
   y: number;
   /** Pixel count in scan buffer. */
   area: number;
+  /**
+   * Tape colour added up over the blob, in fully taped pixels. A blurred streak covers more pixels
+   * with less colour each, so a tip keeps about the same mass at any speed.
+   */
+  mass: number;
+  /** Strongest share of the calibrated tape colour in the blob, near 1 for a sharp tip. */
+  peak: number;
   /** Normalized bounding box [0, 1]. */
   minX: number;
   minY: number;
@@ -72,7 +79,10 @@ export interface BlobDetectionResult {
 export interface TrackedMarker {
   id: ColorTrackerId;
   role: ColorRole;
+  /** The tip was seen in this frame. */
   visible: boolean;
+  /** The tip was missed for a moment, so `x` and `y` continue its last movement. */
+  predicted: boolean;
   x: number;
   y: number;
   prevX: number | null;
