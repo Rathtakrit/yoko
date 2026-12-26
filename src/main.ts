@@ -147,6 +147,10 @@ window.addEventListener('keydown', unlockAudioOnce, { once: true });
 setupInstall();
 els.guideBtn.addEventListener('click', () => els.guide.showModal());
 
+for (const target of [stage, ...els.pads]) {
+  target.addEventListener('contextmenu', (event) => event.preventDefault());
+}
+
 for (const pad of els.pads) {
   const play = () => audio.play(pad.dataset.preview as ZoneId);
   pad.addEventListener('pointerdown', (event) => {

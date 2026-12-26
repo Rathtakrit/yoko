@@ -6,7 +6,6 @@ import {
   type KickMode,
   type ZoneId,
 } from '../core';
-
 import { cameraHelp, type CameraState } from './camera';
 import { platform } from './platform';
 
@@ -347,7 +346,7 @@ export class HudController {
 
     if (mode === 'zones') {
       this.el.modeTitle.textContent = 'Edit hit zones';
-      this.el.modeHint.textContent = 'Drag a zone to move it or a corner to resize it. Changes save automatically.';
+      this.el.modeHint.textContent = 'Drag a zone to move it or a corner to resize it.';
       this.el.modeSecondaryBtn.textContent = 'Reset layout';
       this.el.modeSecondaryBtn.classList.remove('hidden');
       return;
@@ -358,8 +357,8 @@ export class HudController {
       this.el.modeHint.textContent = !live
         ? 'Wrap both tips in the same bright tape. Start the camera to pick that color.'
         : calibration.stick
-          ? 'Tap a tip to sample again. Increase tolerance if a stick disappears.'
-          : 'Tap the bright tape on a stick tip in the camera view.';
+          ? 'Tap a tip again or adjust the tolerance.'
+          : 'Tap the bright tape on a stick tip.';
 
       if (calibration.stick) {
         this.el.toleranceRow.classList.remove('hidden');
@@ -393,7 +392,7 @@ export class HudController {
       } else {
         this.el.modeHint.textContent = calibration.foot
           ? 'Tap video to sample again, or adjust tolerance.'
-          : 'Tap the tape on your foot in the camera view.';
+          : 'Tap the tape on your foot.';
       }
 
       if (calibration.foot) {
@@ -407,7 +406,7 @@ export class HudController {
     }
 
     const motion = kick.mode === 'stomp' ? 'Stomp down' : 'Shake your leg';
-    this.el.modeHint.textContent = `Place the kick zone over your right knee or foot. ${motion} to play.`;
+    this.el.modeHint.textContent = `${motion} with your knee or foot in the kick zone.`;
     this.el.sensitivityRow.classList.remove('hidden');
     this.el.sensitivitySlider.value = String(kick.sensitivity);
     this.el.sensitivityValue.textContent = String(kick.sensitivity);

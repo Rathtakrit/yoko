@@ -135,6 +135,7 @@ function drawEditCornerHandles(
 }
 
 export class OverlayRenderer {
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private cssWidth = 0;
   private cssHeight = 0;
 
@@ -264,7 +265,7 @@ export class OverlayRenderer {
         const progress = elapsed / RETICLE_DURATION_MS;
         const rx = state.pickReticle.x * w;
         const ry = state.pickReticle.y * h;
-        const radius = 10 + progress * 22;
+        const radius = this.reducedMotion.matches ? 14 : 10 + progress * 22;
 
         ctx.save();
         ctx.globalAlpha = 1 - progress;
