@@ -391,6 +391,30 @@ nav button { padding: 0 16px; white-space: nowrap; }
 #tracking-prompt:not(.hidden) + .preview-hint { display: none; }
 .mode-hint { display: block; margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.45; }
 .mode-hint.is-warning { color: #ab3414; }
+#open-hihat {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  padding: 0 12px;
+  background: var(--paper);
+}
+.switch-track {
+  flex: none;
+  margin-left: auto;
+  width: 44px;
+  padding: 3px;
+  background: var(--muted);
+  border-radius: 14px;
+}
+.switch-track::after {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+[aria-checked="true"] .switch-track { background: var(--accent); }
+[aria-checked="true"] .switch-track::after { margin-left: auto; }
 .segmented-row { display: flex; padding: 4px; background: var(--paper); border-radius: 13px; }
 .seg-btn { flex: 1; border-radius: 10px; }
 .seg-btn.is-active { background: white; box-shadow: 0 1px 4px #24231e26; }

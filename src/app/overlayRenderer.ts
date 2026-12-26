@@ -1,3 +1,4 @@
+import { openHiHatStrip } from '../core';
 import type {
   CalibrationConfig,
   ColorTrackerId,
@@ -17,6 +18,8 @@ export interface PickReticle {
 export interface OverlayRenderState {
   zones: Record<ZoneId, HitZone>;
   zoneFlashMs: Record<ZoneId, number>;
+  openHihat: boolean;
+  lastHihatOpen: boolean;
   markers: Record<ColorTrackerId, TrackedMarker>;
   calibration: CalibrationConfig;
   kickMode: KickMode;
@@ -177,6 +180,7 @@ export class OverlayRenderer {
       const flash =
         elapsed < 0 || state.editZones ? 0 : Math.max(0, 1 - elapsed / FLASH_DURATION_MS) ** 2;
       const accent = flash > 0.35 ? '#fff' : color;
+      const strip = id === 'hihat' && state.openHihat ? openHiHatStrip(state.zones) : null;
 
       ctx.save();
       ctx.textAlign = 'center';
@@ -184,9 +188,38 @@ export class OverlayRenderer {
       ctx.beginPath();
       ctx.roundRect(x, y, width, height, state.editZones ? 4 : 12);
       ctx.fillStyle = color;
-      ctx.globalAlpha = (active ? 0.24 : 0.08) + flash * 0.52;
+      ctx.globalAlpha = (active ? 0.24 : 0.08) + (strip ? 0 : flash * 0.52);
       ctx.fill();
       ctx.globalAlpha = 1;
+      let labelX = centerX;
+      let labelWidth = width - 4;
+      if (strip) {
+        const left = strip.x * w;
+        const size = strip.width * w;
+        const divider = strip.x === zone.x ? left + size : left;
+        const closedLeft = strip.x === zone.x ? divider : x;
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = `${color}66`;
+        ctx.fillRect(left, y, size, height);
+        if (flash) {
+          ctx.globalAlpha = flash * 0.85;
+          ctx.fillStyle = '#fff';
+          if (state.lastHihatOpen) ctx.fillRect(left, y, size, height);
+          else ctx.fillRect(closedLeft, y, width - size, height);
+          ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = '#171614aa';
+        ctx.fillRect(divider - 2.5, y, 5, height);
+        ctx.fillStyle = color;
+        ctx.fillRect(divider - 1.5, y, 3, height);
+        ctx.restore();
+
+        if (state.editZones) {
+          labelX = closedLeft + (width - size) / 2;
+          labelWidth -= size;
+        }
+      }
       if (state.editZones && !active) ctx.setLineDash([6, 4]);
       ctx.lineWidth = active ? 5 : 3.5;
       ctx.strokeStyle = '#17161488';
@@ -197,7 +230,19 @@ export class OverlayRenderer {
       ctx.setLineDash([]);
 
       const labelY = state.editZones ? y + height / 2 : Math.max(11, y);
-      drawLabel(ctx, zone.label, centerX, labelY, width - 4, accent);
+      drawLabel(ctx, zone.label, labelX, labelY, labelWidth, accent);
+      if (strip) {
+        // A hollow circle is the drum notation for an open hi-hat.
+        const radius = Math.min(14, strip.width * w * 0.25, height * 0.2);
+        ctx.beginPath();
+        ctx.arc((strip.x + strip.width / 2) * w, y + height / 2, radius, 0, Math.PI * 2);
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
 
       if (state.editZones) {
         drawEditCornerHandles(ctx, x, y, width, height, color);
@@ -228,7 +273,7 @@ export class OverlayRenderer {
       const label = m.role === 'stick' ? 'S' : 'F';
 
       ctx.save();
-      if (m.visible) {
+      if (m.visible || m.predicted) {
         ctx.beginPath();
         ctx.arc(mx, my, 12, 0, Math.PI * 2);
         ctx.fillStyle = `${color}44`;
