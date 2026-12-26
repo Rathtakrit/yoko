@@ -6,6 +6,7 @@ import {
   MarkerTrackManager,
   sampleColorRangeFromPatch,
   StrikeDynamics,
+  strikesOpenHiHat,
   withHueTolerance,
   type ColorRole,
   type HitEvent,
@@ -82,6 +83,7 @@ const zoneFlashMs: Record<ZoneId, number> = {
   snare: -Infinity,
   kick: -Infinity,
 };
+let lastHihatOpen = false;
 let pickReticle: PickReticle | null = null;
 let lastVideoTime = -1;
 let lastProcessedMs = -Infinity;
@@ -138,6 +140,7 @@ resizeCanvas();
 
 hud.setBuildVersion(BUILD_INFO.shortLabel, `${BUILD_INFO.label} · ${BUILD_INFO.builtAt}`);
 hud.syncSoundEnabled(state.soundEnabled);
+els.openHihat.setAttribute('aria-checked', String(state.openHihat));
 hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
 hud.syncMode(uiMode, state.calibration, state.kick);
 hud.setRecorderAvailable(false);
@@ -183,6 +186,13 @@ els.trackingPrompt.addEventListener('click', () => setMode('pick-stick', els.pic
 els.pickStickBtn.addEventListener('click', () => setMode('pick-stick', els.pickStickBtn));
 els.kickBtn.addEventListener('click', () => setMode('kick', els.kickBtn));
 els.zonesBtn.addEventListener('click', () => setMode('zones', els.zonesBtn));
+
+els.openHihat.addEventListener('click', () => {
+  state.openHihat = !state.openHihat;
+  els.openHihat.setAttribute('aria-checked', String(state.openHihat));
+  persist();
+  if (!camera.stream) drawOverlay(performance.now());
+});
 
 els.modeDoneBtn.addEventListener('click', () => {
   setMode('play');
@@ -357,7 +367,9 @@ function handleHits(hits: HitEvent[]): void {
   for (const hit of hits) {
     zoneFlashMs[hit.zone] = hit.timestampMs;
     hud.registerHit(hit);
-    audio.play(hit.zone, strikeLevel(hit), hit.soundMs - performance.now());
+    const open = state.openHihat && hit.zone === 'hihat' && strikesOpenHiHat(hit.x, state.zones);
+    if (hit.zone === 'hihat') lastHihatOpen = open;
+    audio.play(open ? 'openHihat' : hit.zone, strikeLevel(hit), hit.soundMs - performance.now());
     recorder.recordHit(hit);
   }
 }
@@ -421,6 +433,8 @@ function drawOverlay(now: number): void {
   overlay.render(overlayCanvas, {
     zones: state.zones,
     zoneFlashMs,
+    openHihat: state.openHihat,
+    lastHihatOpen,
     markers: latestMarkers,
     calibration: state.calibration,
     kickMode: state.kick.mode,

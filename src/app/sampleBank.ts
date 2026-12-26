@@ -1,4 +1,7 @@
 import type { ZoneId } from '../core';
+import { ringOpen } from './openHiHat';
+
+export type DrumSound = ZoneId | 'openHihat';
 
 const SAMPLE_URLS: Record<ZoneId, string> = {
   hihat: './sounds/hihat.wav',
@@ -14,12 +17,12 @@ const RETRY_AFTER_MS = 2000;
  * allow before the first tap, so the first hit already plays the real sample.
  */
 export class SampleBank {
-  private readonly buffers = new Map<ZoneId, AudioBuffer>();
+  private readonly buffers = new Map<DrumSound, AudioBuffer>();
   private loading: Promise<void> | null = null;
   private failedAtMs = -Infinity;
 
-  get(zone: ZoneId): AudioBuffer | null {
-    const buffer = this.buffers.get(zone) ?? null;
+  get(sound: DrumSound): AudioBuffer | null {
+    const buffer = this.buffers.get(sound) ?? null;
     if (!buffer && performance.now() - this.failedAtMs > RETRY_AFTER_MS) void this.load();
     return buffer;
   }
@@ -40,7 +43,13 @@ export class SampleBank {
         const response = await fetch(SAMPLE_URLS[zone]);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-        this.buffers.set(zone, await decoder.decodeAudioData(await response.arrayBuffer()));
+        const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+        this.buffers.set(zone, buffer);
+        if (zone !== 'hihat') return;
+        const ringing = ringOpen(buffer.getChannelData(0), buffer.sampleRate);
+        const open = decoder.createBuffer(1, ringing.length, buffer.sampleRate);
+        open.copyToChannel(ringing, 0);
+        this.buffers.set('openHihat', open);
       }),
     );
     if (results.some((r) => r.status === 'rejected')) this.failedAtMs = performance.now();

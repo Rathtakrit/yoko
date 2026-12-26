@@ -26,6 +26,7 @@ export interface HudElements {
   modeToolbar: HTMLElement;
   modeTitle: HTMLElement;
   modeHint: HTMLElement;
+  openHihat: HTMLButtonElement;
   kickModeRow: HTMLElement;
   kickModeButtons: HTMLButtonElement[];
   sensitivityRow: HTMLElement;
@@ -93,6 +94,9 @@ export function queryHudElements(): HudElements {
     return el as T;
   };
 
+  const device = platform();
+  byId('silent-mode-hint').hidden = device !== 'ios' && device !== 'ios-app';
+
   return {
     buildVersion: byId('build-version'),
     perfHud: byId('perf-hud'),
@@ -108,6 +112,7 @@ export function queryHudElements(): HudElements {
     modeToolbar: byId('mode-toolbar'),
     modeTitle: byId('mode-title'),
     modeHint: byId('mode-hint'),
+    openHihat: byId('open-hihat'),
     kickModeRow: byId('kick-mode-row'),
     kickModeButtons: Array.from(
       document.querySelectorAll<HTMLButtonElement>('[data-kick-mode]'),
@@ -339,6 +344,7 @@ export class HudController {
     }
     this.el.modeToolbar.classList.remove('hidden');
     this.el.modeHint.classList.remove('is-warning');
+    this.el.openHihat.classList.toggle('hidden', mode !== 'zones');
     this.el.kickModeRow.classList.add('hidden');
     this.el.sensitivityRow.classList.add('hidden');
     this.el.toleranceRow.classList.add('hidden');

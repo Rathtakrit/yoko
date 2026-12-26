@@ -1,6 +1,5 @@
-import type { ZoneId } from '../core';
 import { DrumVoices } from './drumVoices';
-import { SampleBank } from './sampleBank';
+import { SampleBank, type DrumSound } from './sampleBank';
 
 function getAudioContextCtor(): typeof AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -51,9 +50,12 @@ export class DrumAudioEngine {
    * Plays a drum at `level` (0 to 1), `delayMs` from now if the hit was predicted ahead of its
    * landing.
    */
-  play(zone: ZoneId, level = 0.8, delayMs = 0): void {
+  play(sound: DrumSound, level = 0.8, delayMs = 0): void {
     this.unlock();
     if (!this.enabled || !this.ctx || !this.voices) return;
-    this.voices.play(zone, this.samples.get(zone), level, this.ctx.currentTime + Math.max(0, delayMs) / 1000);
+    // Open and closed share a voice, so the next stroke chokes a ringing hi-hat.
+    const zone = sound === 'openHihat' ? 'hihat' : sound;
+    const startAt = this.ctx.currentTime + Math.max(0, delayMs) / 1000;
+    this.voices.play(zone, this.samples.get(sound), level, startAt);
   }
 }

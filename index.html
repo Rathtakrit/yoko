@@ -131,6 +131,12 @@
               <span id="mode-hint" class="mode-hint" role="status"></span>
             </div>
 
+            <button id="open-hihat" class="hidden" type="button" role="switch" aria-checked="false" aria-describedby="open-hihat-hint" aria-label="Open hi-hat">
+              Open hi-hat
+              <span class="value" id="open-hihat-hint">Outer edge rings</span>
+              <span class="switch-track" aria-hidden="true"></span>
+            </button>
+
             <div id="kick-mode-row" class="segmented-row hidden" role="group" aria-label="Kick tracking mode">
               <button type="button" class="seg-btn" data-kick-mode="stomp">Stomp</button>
               <button type="button" class="seg-btn" data-kick-mode="shake">Shake</button>
@@ -172,6 +178,7 @@
           <li><strong>Line up the zones</strong>Choose Hit zones. Drag the hi-hat and snare where your sticks land. Use the corners to resize. Your layout saves on this device.</li>
           <li><strong>Play the kick</strong>Drag the kick zone over your knee or foot. Stomp down to play, or choose Shake in the Kick settings.</li>
         </ol>
+        <p><strong>No sound?</strong>Turn on sound in YOKO and turn up the volume.<span id="silent-mode-hint" hidden> Turn off Silent Mode, too.</span></p>
         <p>Record saves camera video and a separate file with hit data. Drum sounds and microphone audio are excluded.</p>
         <div id="install-hint" hidden>
           <span id="install-ios">To install, tap Share, then Add to Home Screen.</span>

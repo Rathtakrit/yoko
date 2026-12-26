@@ -35,6 +35,7 @@ After one bar, look for **8 hi-hats, 2 snares, and 2 kicks**.
 | **Session hits** | Tap a drum to preview it without adding a hit. **Reset** clears the counters. |
 | **Stick color** | A dashed circle marks the last known position of a lost tip. Adjust the hue tolerance from 6° to 45° or choose **Clear** to start over. |
 | **Hit zones** | Drag a zone to move it or a corner to resize it. **Reset layout** restores the seated starting positions. |
+| **Open hi-hat** | Turn it on in **Hit zones**. The marked outer edge of the hi-hat then rings, and the next hi-hat stroke stops the ring. |
 | **Kick** | **Stomp** and **Shake** track leg motion. Watch the meter as you adjust sensitivity from 1 to 10. For **Color**, use a different tape color on your foot. |
 | **Sound** | Toggle the drum sounds. YOKO uses Web Audio synthesis until the acoustic samples load. |
 | **Record** | Download a silent video and a matching JSON file with your settings and hits. |
