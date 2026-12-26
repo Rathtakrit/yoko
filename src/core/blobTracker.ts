@@ -16,6 +16,12 @@ const MIN_TAPE_SHARE = 0.16;
 /** Colour weaker than this on the 0 to 255 scale is not tape in any light. */
 const MIN_TAPE_COLOR = 9;
 
+const SHARE_BINS = 32;
+const MAX_CLUTTER_BIN = 20;
+/** Two streaked tips cover well under this share of the frame, so more than this is clutter. */
+const CLUTTER_PIXELS = 0.012;
+const CLEAN_PIXELS = 0.006;
+
 /**
  * Where tape colour sits on the grey-free colour plane. Mixing tape with a neutral background, as
  * motion blur does, only shortens the distance along this axis. The hue angle stays put, and dark
@@ -59,6 +65,7 @@ export class BlobTracker {
   /** Share of the calibrated tape colour in each masked pixel. */
   private strength = new Float32Array(0);
   private noiseCounts = new Int32Array(256);
+  private shareCounts = new Int32Array(SHARE_BINS);
   private runRow = new Int32Array(0);
   private runStart = new Int32Array(0);
   private runEnd = new Int32Array(0);
@@ -285,6 +292,7 @@ export class BlobTracker {
     this.ensureCapacity(width, height);
     const noise = this.measureColorNoise(rgba, width, height);
     this.classify(rgba, width * height, stick && tapeModel(stick, noise), foot && tapeModel(foot, noise));
+    this.dropClutter(width * height);
 
     const sticks = stick
       ? this.extractBlobs(1, width, height, options.minStickPixels ?? DEFAULT_MIN_STICK_PIXELS, MAX_STICK_CANDIDATES)
@@ -320,8 +328,28 @@ export class BlobTracker {
     return median * 0.5 * 1.05;
   }
 
+  /**
+   * Skin beside orange tape, or a wooden stick, has the tape's hue with less colour. When far more
+   * pixels match than two tips can cover, raise the floor until the weak ones are gone. If the
+   * clutter is as vivid as the tape, keep the low floor and let the tracker tell them apart.
+   */
+  private dropClutter(pixels: number): void {
+    const counts = this.shareCounts;
+    let matching = 0;
+    for (let bin = 0; bin < SHARE_BINS; bin++) matching += counts[bin];
+    if (matching <= pixels * CLUTTER_PIXELS) return;
+    let floorBin = 0;
+    while (floorBin < MAX_CLUTTER_BIN && matching > pixels * CLEAN_PIXELS) matching -= counts[floorBin++];
+    if (matching > pixels * CLEAN_PIXELS) return;
+    const floor = floorBin / SHARE_BINS;
+    for (let i = 0; i < pixels; i++) {
+      if (this.mask[i] === 1 && this.strength[i] < floor) this.mask[i] = 0;
+    }
+  }
+
   private classify(rgba: Uint8ClampedArray, pixels: number, stick: TapeModel | null, foot: TapeModel | null): void {
     const { mask, strength } = this;
+    const shares = this.shareCounts.fill(0);
     for (let i = 0; i < pixels; i++) {
       const p = i * 4;
       const g = rgba[p + 1];
@@ -353,6 +381,7 @@ export class BlobTracker {
           }
         }
       }
+      if (role === 1) shares[level >= 1 ? SHARE_BINS - 1 : (level * SHARE_BINS) | 0]++;
       mask[i] = role;
       strength[i] = level;
     }
