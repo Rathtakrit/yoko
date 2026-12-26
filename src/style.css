@@ -58,7 +58,7 @@ button:enabled:active, a:active { transform: scale(.98); }
   stroke-linejoin: round;
   flex: none;
 }
-.hidden { display: none !important; }
+[hidden], .hidden { display: none !important; }
 .primary, .ghost {
   min-height: 46px;
   padding: 0 20px;
@@ -411,6 +411,17 @@ dialog li::marker { color: #ab3414; font-weight: 750; }
 dialog strong { display: block; color: var(--ink); }
 dialog p { margin-block: 14px; }
 dialog .primary, dialog .ghost { width: 100%; margin-top: 10px; }
+#install-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--paper);
+  padding: 4px 14px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+#install-btn { color: #a0310d; }
+#dismiss-install { flex: none; }
 #build-version { display: block; text-align: center; margin-top: 14px; color: var(--muted); font-size: 12px; }
 #recording-summary { font-weight: 700; color: var(--ink); }
 

@@ -21,6 +21,7 @@ import {
   CameraSession,
 } from './app/camera';
 import { HudController, queryHudElements, type UiMode } from './app/hud';
+import { setupInstall } from './app/install';
 import { OverlayRenderer, type PickReticle } from './app/overlayRenderer';
 import { DatasetRecorder } from './app/recorder';
 import { cloneDefaultZones, loadPersistedState, savePersistedState } from './app/storage';
@@ -143,6 +144,7 @@ const unlockAudioOnce = () => {
 window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
 window.addEventListener('keydown', unlockAudioOnce, { once: true });
 
+setupInstall();
 els.guideBtn.addEventListener('click', () => els.guide.showModal());
 
 for (const pad of els.pads) {

@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f5f4ef" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="YOKO" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="/src/style.css" />
     <title>YOKO · Air drum studio</title>
@@ -169,6 +173,13 @@
           <li><strong>Play the kick</strong>Drag the kick zone over your knee or foot. Stomp down to play, or choose Shake in the Kick settings.</li>
         </ol>
         <p>Record saves camera video and a separate file with hit data. Drum sounds and microphone audio are excluded.</p>
+        <div id="install-hint" hidden>
+          <span id="install-ios">To install, tap Share, then Add to Home Screen.</span>
+          <button type="button" id="install-btn" hidden>Install YOKO</button>
+          <button type="button" id="dismiss-install" class="close" aria-label="Dismiss install suggestion">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+        </div>
         <button class="primary">Got it</button>
         <small id="build-version"></small>
       </form>
