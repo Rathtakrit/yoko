@@ -1,5 +1,5 @@
-import { hueDistance } from './hsv';
-import type { BlobDetectionResult, CalibrationConfig, DetectedBlob } from './types';
+import { HALF_SQRT_3, tapeChroma } from './hsv';
+import type { BlobDetectionResult, CalibrationConfig, ColorRange, DetectedBlob } from './types';
 
 export interface BlobDetectionOptions {
   minStickPixels?: number;
@@ -9,6 +9,42 @@ export interface BlobDetectionOptions {
 const DEFAULT_MIN_STICK_PIXELS = 6;
 const DEFAULT_MIN_FOOT_PIXELS = 8;
 const MAX_PIXEL_HORIZONTAL_GAP = 2;
+const MAX_STICK_CANDIDATES = 8;
+
+/** Lowest share of the tape's colour that still counts. A tip smeared over six times its length keeps this much. */
+const MIN_TAPE_SHARE = 0.16;
+/** Colour weaker than this on the 0 to 255 scale is not tape in any light. */
+const MIN_TAPE_COLOR = 9;
+
+/**
+ * Where tape colour sits on the grey-free colour plane. Mixing tape with a neutral background, as
+ * motion blur does, only shortens the distance along this axis. The hue angle stays put, and dark
+ * noisy pixels stay near zero instead of reading as fully saturated.
+ */
+interface TapeModel {
+  cos: number;
+  sin: number;
+  /** Tangent of the hue tolerance. */
+  slope: number;
+  /** Off-axis allowance for noise. */
+  slack: number;
+  floor: number;
+  /** Turns distance along the axis into a share of the calibrated tape colour. */
+  scale: number;
+}
+
+function tapeModel(range: ColorRange, noise: number): TapeModel {
+  const radians = (range.hueCenter * Math.PI) / 180;
+  const chroma = tapeChroma(range);
+  return {
+    cos: Math.cos(radians),
+    sin: Math.sin(radians),
+    slope: Math.tan((range.hueTolerance * Math.PI) / 180),
+    slack: noise,
+    floor: Math.max(MIN_TAPE_COLOR, chroma * MIN_TAPE_SHARE, noise * 3.2),
+    scale: 1 / chroma,
+  };
+}
 
 function getNowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -20,6 +56,9 @@ function getNowMs(): number {
  */
 export class BlobTracker {
   private mask = new Uint8Array(0);
+  /** Share of the calibrated tape colour in each masked pixel. */
+  private strength = new Float32Array(0);
+  private noiseCounts = new Int32Array(256);
   private runRow = new Int32Array(0);
   private runStart = new Int32Array(0);
   private runEnd = new Int32Array(0);
@@ -29,6 +68,8 @@ export class BlobTracker {
   private rowLastRun = new Int32Array(0);
 
   private compArea = new Int32Array(0);
+  private compMass = new Float64Array(0);
+  private compPeak = new Float32Array(0);
   private compSumX = new Float64Array(0);
   private compSumY = new Float64Array(0);
   private compMinX = new Int32Array(0);
@@ -44,12 +85,15 @@ export class BlobTracker {
     const pixelCount = width * height;
     if (this.mask.length < pixelCount) {
       this.mask = new Uint8Array(pixelCount);
+      this.strength = new Float32Array(pixelCount);
       const maxRuns = Math.max(1024, Math.ceil(pixelCount / 2) + height);
       this.runRow = new Int32Array(maxRuns);
       this.runStart = new Int32Array(maxRuns);
       this.runEnd = new Int32Array(maxRuns);
       this.parent = new Int32Array(maxRuns);
       this.compArea = new Int32Array(maxRuns);
+      this.compMass = new Float64Array(maxRuns);
+      this.compPeak = new Float32Array(maxRuns);
       this.compSumX = new Float64Array(maxRuns);
       this.compSumY = new Float64Array(maxRuns);
       this.compMinX = new Int32Array(maxRuns);
@@ -161,6 +205,8 @@ export class BlobTracker {
       const r = this.findRoot(i);
       if (r === i) {
         this.compArea[i] = 0;
+        this.compMass[i] = 0;
+        this.compPeak[i] = 0;
         this.compSumX[i] = 0;
         this.compSumY[i] = 0;
         this.compMinX[i] = width;
@@ -179,8 +225,19 @@ export class BlobTracker {
       const len = x1 - x0 + 1;
 
       this.compArea[r] += len;
-      this.compSumX[r] += len * ((x0 + x1) * 0.5);
-      this.compSumY[r] += len * y;
+      let mass = 0;
+      let massX = 0;
+      let peak = this.compPeak[r];
+      for (let x = x0; x <= x1; x++) {
+        const share = this.strength[y * width + x];
+        mass += share;
+        massX += share * x;
+        if (share > peak) peak = share;
+      }
+      this.compMass[r] += mass;
+      this.compPeak[r] = peak;
+      this.compSumX[r] += massX;
+      this.compSumY[r] += mass * y;
       if (x0 < this.compMinX[r]) this.compMinX[r] = x0;
       if (x1 > this.compMaxX[r]) this.compMaxX[r] = x1;
       if (y < this.compMinY[r]) this.compMinY[r] = y;
@@ -194,9 +251,11 @@ export class BlobTracker {
       if (area < minPixels) continue;
 
       blobs.push({
-        x: (this.compSumX[r] / area + 0.5) / width,
-        y: (this.compSumY[r] / area + 0.5) / height,
+        x: (this.compSumX[r] / this.compMass[r] + 0.5) / width,
+        y: (this.compSumY[r] / this.compMass[r] + 0.5) / height,
         area,
+        mass: this.compMass[r],
+        peak: this.compPeak[r],
         minX: this.compMinX[r] / width,
         minY: this.compMinY[r] / height,
         maxX: (this.compMaxX[r] + 1) / width,
@@ -204,7 +263,7 @@ export class BlobTracker {
       });
     }
 
-    blobs.sort((a, b) => b.area - a.area);
+    blobs.sort((a, b) => b.mass - a.mass);
     return blobs.length > maxBlobs ? blobs.slice(0, maxBlobs) : blobs;
   }
 
@@ -216,116 +275,86 @@ export class BlobTracker {
     options: BlobDetectionOptions = {},
   ): BlobDetectionResult {
     const startMs = getNowMs();
-    const stickRange = calibration.stick;
-    const footRange = calibration.foot;
+    const { stick, foot } = calibration;
 
-    if ((!stickRange && !footRange) || width <= 0 || height <= 0) {
+    if ((!stick && !foot) || width <= 0 || height <= 0) {
       if (this.mask.length > 0) this.mask.fill(0);
       return { sticks: [], foot: null, durationMs: getNowMs() - startMs };
     }
 
     this.ensureCapacity(width, height);
-    const totalPixels = width * height;
-    const mask = this.mask;
+    const noise = this.measureColorNoise(rgba, width, height);
+    this.classify(rgba, width * height, stick && tapeModel(stick, noise), foot && tapeModel(foot, noise));
 
-    const minV = Math.min(
-      stickRange ? stickRange.minValue * 255 : 256,
-      footRange ? footRange.minValue * 255 : 256,
-    );
-    const minS = Math.min(
-      stickRange ? stickRange.minSaturation : 2,
-      footRange ? footRange.minSaturation : 2,
-    );
+    const sticks = stick
+      ? this.extractBlobs(1, width, height, options.minStickPixels ?? DEFAULT_MIN_STICK_PIXELS, MAX_STICK_CANDIDATES)
+      : [];
+    const feet = foot
+      ? this.extractBlobs(2, width, height, options.minFootPixels ?? DEFAULT_MIN_FOOT_PIXELS, 1)
+      : [];
 
-    const stickMinV = stickRange ? stickRange.minValue * 255 : 256;
-    const stickMinS = stickRange ? stickRange.minSaturation : 2;
-    const stickHue = stickRange ? stickRange.hueCenter : 0;
-    const stickTol = stickRange ? stickRange.hueTolerance : 0;
+    return { sticks, foot: feet[0] ?? null, durationMs: getNowMs() - startMs };
+  }
 
-    const footMinV = footRange ? footRange.minValue * 255 : 256;
-    const footMinS = footRange ? footRange.minSaturation : 2;
-    const footHue = footRange ? footRange.hueCenter : 0;
-    const footTol = footRange ? footRange.hueTolerance : 0;
-
-    for (let i = 0; i < totalPixels; i++) {
-      const p = i * 4;
-      const r = rgba[p];
-      const g = rgba[p + 1];
-      const b = rgba[p + 2];
-
-      const max = r > g ? (r > b ? r : b) : g > b ? g : b;
-      if (max < minV || max === 0) {
-        mask[i] = 0;
-        continue;
-      }
-
-      const min = r < g ? (r < b ? r : b) : g < b ? g : b;
-      const delta = max - min;
-      const s = delta / max;
-      if (s < minS) {
-        mask[i] = 0;
-        continue;
-      }
-
-      let h = 0;
-      if (delta > 0) {
-        if (max === r) {
-          h = 60 * (((g - b) / delta) % 6);
-        } else if (max === g) {
-          h = 60 * ((b - r) / delta + 2);
-        } else {
-          h = 60 * ((r - g) / delta + 4);
-        }
-        if (h < 0) h += 360;
-      }
-
-      let stickDist = 999;
-      if (stickRange && max >= stickMinV && s >= stickMinS) {
-        const d = hueDistance(h, stickHue);
-        if (d <= stickTol) stickDist = d;
-      }
-
-      let footDist = 999;
-      if (footRange && max >= footMinV && s >= footMinS) {
-        const d = hueDistance(h, footHue);
-        if (d <= footTol) footDist = d;
-      }
-
-      if (stickDist <= stickTol && footDist <= footTol) {
-        mask[i] = stickDist <= footDist ? 1 : 2;
-      } else if (stickDist <= stickTol) {
-        mask[i] = 1;
-      } else if (footDist <= footTol) {
-        mask[i] = 2;
-      } else {
-        mask[i] = 0;
+  /**
+   * Colour noise of this frame, from how much neighbouring pixels differ. Most neighbours belong to
+   * the same surface, so the median ignores edges.
+   */
+  private measureColorNoise(rgba: Uint8ClampedArray, width: number, height: number): number {
+    const counts = this.noiseCounts.fill(0);
+    let total = 0;
+    for (let y = 2; y < height; y += 5) {
+      for (let x = y % 3; x < width - 1; x += 3) {
+        const p = (y * width + x) * 4;
+        const here = 2 * rgba[p] - rgba[p + 1] - rgba[p + 2];
+        const next = 2 * rgba[p + 4] - rgba[p + 5] - rgba[p + 6];
+        const diff = here > next ? here - next : next - here;
+        counts[diff > 255 ? 255 : diff]++;
+        total++;
       }
     }
+    let seen = 0;
+    let median = 0;
+    while (median < 255 && (seen += counts[median]) * 2 < total) median++;
+    // The difference is doubled (2R - G - B) and spans two pixels.
+    return median * 0.5 * 1.05;
+  }
 
-    const sticks = stickRange
-      ? this.extractBlobs(
-          1,
-          width,
-          height,
-          options.minStickPixels ?? DEFAULT_MIN_STICK_PIXELS,
-          2,
-        )
-      : [];
+  private classify(rgba: Uint8ClampedArray, pixels: number, stick: TapeModel | null, foot: TapeModel | null): void {
+    const { mask, strength } = this;
+    for (let i = 0; i < pixels; i++) {
+      const p = i * 4;
+      const g = rgba[p + 1];
+      const b = rgba[p + 2];
+      const u = rgba[p] - (g + b) * 0.5;
+      const v = (g - b) * HALF_SQRT_3;
 
-    const footBlobs = footRange
-      ? this.extractBlobs(
-          2,
-          width,
-          height,
-          options.minFootPixels ?? DEFAULT_MIN_FOOT_PIXELS,
-          1,
-        )
-      : [];
-
-    return {
-      sticks,
-      foot: footBlobs[0] ?? null,
-      durationMs: getNowMs() - startMs,
-    };
+      let role = 0;
+      let level = 0;
+      let offAxis = 0;
+      if (stick) {
+        const along = u * stick.cos + v * stick.sin;
+        if (along >= stick.floor) {
+          const across = Math.abs(v * stick.cos - u * stick.sin);
+          if (across <= along * stick.slope + stick.slack) {
+            role = 1;
+            level = along * stick.scale;
+            offAxis = across / along;
+          }
+        }
+      }
+      if (foot) {
+        const along = u * foot.cos + v * foot.sin;
+        if (along >= foot.floor) {
+          const across = Math.abs(v * foot.cos - u * foot.sin);
+          if (across <= along * foot.slope + foot.slack && (role === 0 || across / along < offAxis)) {
+            role = 2;
+            level = along * foot.scale;
+          }
+        }
+      }
+      mask[i] = role;
+      strength[i] = level;
+    }
   }
 }

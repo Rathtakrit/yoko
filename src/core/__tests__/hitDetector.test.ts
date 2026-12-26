@@ -29,8 +29,8 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.25, y: 0.08, area: 30, minX: 0.23, minY: 0.06, maxX: 0.27, maxY: 0.1 }],
-        foot: { x: 0.5, y: 0.56, area: 40, minX: 0.48, minY: 0.54, maxX: 0.52, maxY: 0.58 },
+        sticks: [{ x: 0.25, y: 0.08, area: 30, mass: 30, peak: 1, minX: 0.23, minY: 0.06, maxX: 0.27, maxY: 0.1 }],
+        foot: { x: 0.5, y: 0.56, area: 40, mass: 40, peak: 1, minX: 0.48, minY: 0.54, maxX: 0.52, maxY: 0.58 },
         durationMs: 0.4,
       },
       100,
@@ -42,8 +42,8 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.25, y: 0.25, area: 30, minX: 0.23, minY: 0.23, maxX: 0.27, maxY: 0.27 }],
-        foot: { x: 0.5, y: 0.7, area: 40, minX: 0.48, minY: 0.68, maxX: 0.52, maxY: 0.72 },
+        sticks: [{ x: 0.25, y: 0.25, area: 30, mass: 30, peak: 1, minX: 0.23, minY: 0.23, maxX: 0.27, maxY: 0.27 }],
+        foot: { x: 0.5, y: 0.7, area: 40, mass: 40, peak: 1, minX: 0.48, minY: 0.68, maxX: 0.52, maxY: 0.72 },
         durationMs: 0.4,
       },
       116,
@@ -55,8 +55,8 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.25, y: 0.22, area: 30, minX: 0.23, minY: 0.2, maxX: 0.27, maxY: 0.24 }],
-        foot: { x: 0.5, y: 0.68, area: 40, minX: 0.48, minY: 0.66, maxX: 0.52, maxY: 0.7 },
+        sticks: [{ x: 0.25, y: 0.22, area: 30, mass: 30, peak: 1, minX: 0.23, minY: 0.2, maxX: 0.27, maxY: 0.24 }],
+        foot: { x: 0.5, y: 0.68, area: 40, mass: 40, peak: 1, minX: 0.48, minY: 0.66, maxX: 0.52, maxY: 0.7 },
         durationMs: 0.4,
       },
       132,
@@ -65,8 +65,8 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.25, y: 0.29, area: 30, minX: 0.23, minY: 0.27, maxX: 0.27, maxY: 0.31 }],
-        foot: { x: 0.5, y: 0.74, area: 40, minX: 0.48, minY: 0.72, maxX: 0.52, maxY: 0.76 },
+        sticks: [{ x: 0.25, y: 0.29, area: 30, mass: 30, peak: 1, minX: 0.23, minY: 0.27, maxX: 0.27, maxY: 0.31 }],
+        foot: { x: 0.5, y: 0.74, area: 40, mass: 40, peak: 1, minX: 0.48, minY: 0.72, maxX: 0.52, maxY: 0.76 },
         durationMs: 0.4,
       },
       148,
@@ -84,8 +84,8 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.25, y: 0.3, area: 25, minX: 0.24, minY: 0.28, maxX: 0.26, maxY: 0.32 }],
-        foot: { x: 0.74, y: 0.16, area: 35, minX: 0.72, minY: 0.14, maxX: 0.76, maxY: 0.18 },
+        sticks: [{ x: 0.25, y: 0.3, area: 25, mass: 25, peak: 1, minX: 0.24, minY: 0.28, maxX: 0.26, maxY: 0.32 }],
+        foot: { x: 0.74, y: 0.16, area: 35, mass: 35, peak: 1, minX: 0.72, minY: 0.14, maxX: 0.76, maxY: 0.18 },
         durationMs: 0.3,
       },
       200,
@@ -94,8 +94,8 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.25, y: 0.12, area: 25, minX: 0.24, minY: 0.1, maxX: 0.26, maxY: 0.14 }],
-        foot: { x: 0.74, y: 0.34, area: 35, minX: 0.72, minY: 0.32, maxX: 0.76, maxY: 0.36 },
+        sticks: [{ x: 0.25, y: 0.12, area: 25, mass: 25, peak: 1, minX: 0.24, minY: 0.1, maxX: 0.26, maxY: 0.14 }],
+        foot: { x: 0.74, y: 0.34, area: 35, mass: 35, peak: 1, minX: 0.72, minY: 0.32, maxX: 0.76, maxY: 0.36 },
         durationMs: 0.3,
       },
       216,
@@ -107,7 +107,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.74, y: 0.1, area: 25, minX: 0.72, minY: 0.08, maxX: 0.76, maxY: 0.12 }],
+        sticks: [{ x: 0.74, y: 0.1, area: 25, mass: 25, peak: 1, minX: 0.72, minY: 0.08, maxX: 0.76, maxY: 0.12 }],
         foot: null,
         durationMs: 0.3,
       },
@@ -117,7 +117,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.74, y: 0.2, area: 25, minX: 0.72, minY: 0.18, maxX: 0.76, maxY: 0.22 }],
+        sticks: [{ x: 0.74, y: 0.2, area: 25, mass: 25, peak: 1, minX: 0.72, minY: 0.18, maxX: 0.76, maxY: 0.22 }],
         foot: null,
         durationMs: 0.3,
       },
@@ -130,7 +130,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.74, y: 0.32, area: 25, minX: 0.72, minY: 0.3, maxX: 0.76, maxY: 0.34 }],
+        sticks: [{ x: 0.74, y: 0.32, area: 25, mass: 25, peak: 1, minX: 0.72, minY: 0.3, maxX: 0.76, maxY: 0.34 }],
         foot: null,
         durationMs: 0.3,
       },
@@ -143,7 +143,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.74, y: 0.22, area: 25, minX: 0.72, minY: 0.2, maxX: 0.76, maxY: 0.24 }],
+        sticks: [{ x: 0.74, y: 0.22, area: 25, mass: 25, peak: 1, minX: 0.72, minY: 0.2, maxX: 0.76, maxY: 0.24 }],
         foot: null,
         durationMs: 0.3,
       },
@@ -153,7 +153,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.74, y: 0.33, area: 25, minX: 0.72, minY: 0.31, maxX: 0.76, maxY: 0.35 }],
+        sticks: [{ x: 0.74, y: 0.33, area: 25, mass: 25, peak: 1, minX: 0.72, minY: 0.31, maxX: 0.76, maxY: 0.35 }],
         foot: null,
         durationMs: 0.3,
       },
@@ -170,7 +170,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.74, y: 0.1, area: 25, minX: 0.73, minY: 0.09, maxX: 0.75, maxY: 0.11 }],
+        sticks: [{ x: 0.74, y: 0.1, area: 25, mass: 25, peak: 1, minX: 0.73, minY: 0.09, maxX: 0.75, maxY: 0.11 }],
         foot: null,
         durationMs: 0.3,
       },
@@ -181,7 +181,7 @@ describe('HitDetector + MarkerTrackManager', () => {
       tracks,
       detector,
       {
-        sticks: [{ x: 0.74, y: 0.44, area: 25, minX: 0.73, minY: 0.43, maxX: 0.75, maxY: 0.45 }],
+        sticks: [{ x: 0.74, y: 0.44, area: 25, mass: 25, peak: 1, minX: 0.73, minY: 0.43, maxX: 0.75, maxY: 0.45 }],
         foot: null,
         durationMs: 0.3,
       },
@@ -197,7 +197,7 @@ describe('HitDetector + MarkerTrackManager', () => {
     tracks.update(
       {
         sticks: [],
-        foot: { x: 0.5, y: 0.56, area: 40, minX: 0.48, minY: 0.54, maxX: 0.52, maxY: 0.58 },
+        foot: { x: 0.5, y: 0.56, area: 40, mass: 40, peak: 1, minX: 0.48, minY: 0.54, maxX: 0.52, maxY: 0.58 },
         durationMs: 0.2,
       },
       100,
@@ -205,7 +205,7 @@ describe('HitDetector + MarkerTrackManager', () => {
     const markers = tracks.update(
       {
         sticks: [],
-        foot: { x: 0.5, y: 0.72, area: 40, minX: 0.48, minY: 0.7, maxX: 0.52, maxY: 0.74 },
+        foot: { x: 0.5, y: 0.72, area: 40, mass: 40, peak: 1, minX: 0.48, minY: 0.7, maxX: 0.52, maxY: 0.74 },
         durationMs: 0.2,
       },
       116,
@@ -264,10 +264,10 @@ describe('HitDetector + MarkerTrackManager', () => {
         detector,
         {
           sticks: [
-            { x: 0.26, y: hihatY, area: 32, minX: 0.24, minY: hihatY - 0.02, maxX: 0.28, maxY: hihatY + 0.02 },
-            { x: 0.74, y: snareY, area: 32, minX: 0.72, minY: snareY - 0.02, maxX: 0.76, maxY: snareY + 0.02 },
+            { x: 0.26, y: hihatY, area: 32, mass: 32, peak: 1, minX: 0.24, minY: hihatY - 0.02, maxX: 0.28, maxY: hihatY + 0.02 },
+            { x: 0.74, y: snareY, area: 32, mass: 32, peak: 1, minX: 0.72, minY: snareY - 0.02, maxX: 0.76, maxY: snareY + 0.02 },
           ],
-          foot: { x: 0.5, y: kickY, area: 44, minX: 0.48, minY: kickY - 0.02, maxX: 0.52, maxY: kickY + 0.02 },
+          foot: { x: 0.5, y: kickY, area: 44, mass: 44, peak: 1, minX: 0.48, minY: kickY - 0.02, maxX: 0.52, maxY: kickY + 0.02 },
           durationMs: 0.5,
         },
         t,

@@ -56,6 +56,13 @@ export interface DetectedBlob {
   y: number;
   /** Pixel count in scan buffer. */
   area: number;
+  /**
+   * Tape colour added up over the blob, in fully taped pixels. A blurred streak covers more pixels
+   * with less colour each, so a tip keeps about the same mass at any speed.
+   */
+  mass: number;
+  /** Strongest share of the calibrated tape colour in the blob, near 1 for a sharp tip. */
+  peak: number;
   /** Normalized bounding box [0, 1]. */
   minX: number;
   minY: number;

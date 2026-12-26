@@ -49,6 +49,19 @@ export function hueDistance(a: number, b: number): number {
   return diff > 180 ? 360 - diff : diff;
 }
 
+export const HALF_SQRT_3 = Math.sqrt(3) / 2;
+
+/** Distance from grey on the 0 to 255 scale, measured on the plane where hue is the angle. */
+export function chromaOf(r: number, g: number, b: number): number {
+  return Math.hypot(r - (g + b) * 0.5, (g - b) * HALF_SQRT_3);
+}
+
+/** Colour strength of the calibrated tape on the 0 to 255 scale. */
+export function tapeChroma(range: ColorRange): number {
+  const channel = (at: number) => parseInt(range.sampleHex.slice(at, at + 2), 16);
+  return Math.max(24, chromaOf(channel(1), channel(3), channel(5)));
+}
+
 /**
  * Fast RGB pixel check against an HSV ColorRange, avoiding full division when V/S fail.
  */
