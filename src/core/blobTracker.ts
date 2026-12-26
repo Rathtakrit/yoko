@@ -19,12 +19,20 @@ const MIN_TAPE_COLOR = 9;
 /** Background colour weaker than this does not bend the tape's hue enough to matter. */
 const MIN_BACKDROP_COLOR = 18;
 const BACKDROP_RATE = 0.25;
+/** Blurred tape crosses a pixel in a frame or two. Weak colour that stays is skin or wood. */
+const WEAK_SHARE = 0.7;
+/** Pixels in the most colourful part of the frame that show how vivid the tape looks right now. */
+const VIVID_PIXELS = 8;
+const WEAK_RATE = 0.08;
+
+/** Colour below this part of a blob's most vivid pixel does not count towards its position. */
+const FAINT_SHARE = 0.5;
 
 const SHARE_BINS = 32;
 const MAX_CLUTTER_BIN = 20;
 /** Two streaked tips cover well under this share of the frame, so more than this is clutter. */
 const CLUTTER_PIXELS = 0.012;
-const CLEAN_PIXELS = 0.006;
+const CLEAN_PIXELS = 0.008;
 
 /**
  * Where tape colour sits on the grey-free colour plane. Mixing tape with a neutral background, as
@@ -93,6 +101,10 @@ export class BlobTracker {
   private backU = new Float32Array(0);
   private backV = new Float32Array(0);
   private hasBackdrop = false;
+  /** More of the frame matched than two tips can cover. */
+  private cluttered = false;
+  /** Share of the calibrated colour that the tape shows at rest in the current light. */
+  private vivid = 1;
   private noiseCounts = new Int32Array(256);
   private shareCounts = new Int32Array(SHARE_BINS);
   private runRow = new Int32Array(0);
@@ -261,26 +273,33 @@ export class BlobTracker {
       const x0 = this.runStart[i];
       const x1 = this.runEnd[i];
       const y = this.runRow[i];
-      const len = x1 - x0 + 1;
-
-      this.compArea[r] += len;
-      let mass = 0;
-      let massX = 0;
+      this.compArea[r] += x1 - x0 + 1;
       let peak = this.compPeak[r];
-      for (let x = x0; x <= x1; x++) {
-        const share = this.strength[y * width + x];
-        mass += share;
-        massX += share * x;
-        if (share > peak) peak = share;
-      }
-      this.compMass[r] += mass;
+      for (let p = y * width + x0; p <= y * width + x1; p++) if (this.strength[p] > peak) peak = this.strength[p];
       this.compPeak[r] = peak;
-      this.compSumX[r] += massX;
-      this.compSumY[r] += mass * y;
       if (x0 < this.compMinX[r]) this.compMinX[r] = x0;
       if (x1 > this.compMaxX[r]) this.compMaxX[r] = x1;
       if (y < this.compMinY[r]) this.compMinY[r] = y;
       if (y > this.compMaxY[r]) this.compMaxY[r] = y;
+    }
+
+    // A tip can touch the hand or the stick, which hold less of the colour. Weigh them out.
+    for (let i = 0; i < runCount; i++) {
+      const r = this.findRoot(i);
+      const y = this.runRow[i];
+      const faint = this.compPeak[r] * FAINT_SHARE;
+      let mass = 0;
+      let massX = 0;
+      for (let x = this.runStart[i]; x <= this.runEnd[i]; x++) {
+        const share = this.strength[y * width + x];
+        if (share <= faint) continue;
+        const weight = (share - faint) / (1 - FAINT_SHARE);
+        mass += weight;
+        massX += weight * x;
+      }
+      this.compMass[r] += mass;
+      this.compSumX[r] += massX;
+      this.compSumY[r] += mass * y;
     }
 
     const blobs: DetectedBlob[] = [];
@@ -324,6 +343,7 @@ export class BlobTracker {
     this.ensureCapacity(width, height);
     const noise = this.measureColorNoise(rgba, width, height);
     this.classify(rgba, width * height, stick && tapeModel(stick, noise), foot && tapeModel(foot, noise));
+    this.followLight();
     this.dropClutter(width * height);
 
     const sticks = stick
@@ -360,6 +380,15 @@ export class BlobTracker {
     return median * 0.5 * 1.05;
   }
 
+  /** Rises at once when a tip is sharp, and falls slowly while both are blurred. */
+  private followLight(): void {
+    let bin = SHARE_BINS;
+    for (let seen = 0; bin > 0 && seen < VIVID_PIXELS; ) seen += this.shareCounts[--bin];
+    if (bin === 0) return;
+    const now = bin / SHARE_BINS;
+    this.vivid = now > this.vivid ? now : this.vivid + (now - this.vivid) * 0.05;
+  }
+
   /**
    * Skin beside orange tape, or a wooden stick, has the tape's hue with less colour. When far more
    * pixels match than two tips can cover, raise the floor until the weak ones are gone. If the
@@ -369,6 +398,7 @@ export class BlobTracker {
     const counts = this.shareCounts;
     let matching = 0;
     for (let bin = 0; bin < SHARE_BINS; bin++) matching += counts[bin];
+    this.cluttered = matching > pixels * CLEAN_PIXELS;
     if (matching <= pixels * CLUTTER_PIXELS) return;
     let floorBin = 0;
     while (floorBin < MAX_CLUTTER_BIN && matching > pixels * CLEAN_PIXELS) matching -= counts[floorBin++];
@@ -383,6 +413,8 @@ export class BlobTracker {
     const { mask, strength, backU, backV } = this;
     const rate = this.hasBackdrop ? BACKDROP_RATE : 1;
     this.hasBackdrop = true;
+    const minBackdrop = Math.max(MIN_BACKDROP_COLOR, stick ? stick.slack * 2 : 0) ** 2;
+    const weak = this.cluttered ? WEAK_SHARE * this.vivid : 0;
     const shares = this.shareCounts.fill(0);
     for (let i = 0; i < pixels; i++) {
       const p = i * 4;
@@ -391,17 +423,24 @@ export class BlobTracker {
       const u = rgba[p] - (g + b) * 0.5;
       const v = (g - b) * HALF_SQRT_3;
 
+      const bu = backU[i];
+      const bv = backV[i];
       let role = 0;
       let level = 0;
       let offAxis = 0;
       if (stick) {
-        const along = u * stick.cos + v * stick.sin;
-        if (along >= stick.floor) {
-          const across = Math.abs(v * stick.cos - u * stick.sin);
-          if (across <= along * stick.slope + stick.slack) {
-            role = 1;
-            level = along * stick.scale;
-            offAxis = across / along;
+        if (bu * bu + bv * bv > minBackdrop) {
+          level = shareOverBackdrop(stick, u, v, bu, bv);
+          if (level > 0) role = 1;
+        } else {
+          const along = u * stick.cos + v * stick.sin;
+          if (along >= stick.floor) {
+            const across = Math.abs(v * stick.cos - u * stick.sin);
+            if (across <= along * stick.slope + stick.slack) {
+              role = 1;
+              level = along * stick.scale;
+              offAxis = across / along;
+            }
           }
         }
       }
@@ -415,15 +454,10 @@ export class BlobTracker {
           }
         }
       }
-      if (role === 0) {
-        const bu = backU[i];
-        const bv = backV[i];
-        if (stick && rate < 1 && bu * bu + bv * bv > MIN_BACKDROP_COLOR * MIN_BACKDROP_COLOR) {
-          level = shareOverBackdrop(stick, u, v, bu, bv);
-          if (level > 0) role = 1;
-        }
-        backU[i] = bu + (u - bu) * rate;
-        backV[i] = bv + (v - bv) * rate;
+      const learn = role === 0 ? rate : level < weak ? Math.min(rate, WEAK_RATE) : 0;
+      if (learn > 0) {
+        backU[i] = bu + (u - bu) * learn;
+        backV[i] = bv + (v - bv) * learn;
       }
       mask[i] = role;
       if (role === 0) continue;

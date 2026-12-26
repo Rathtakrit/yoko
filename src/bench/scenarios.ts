@@ -306,6 +306,8 @@ export function tuningScenarios(): Scenario[] {
     groove('same-colour poster', indoor(60), { seed: 17, tempo: 110 }, { distractors: POSTER }),
     groove('same-colour moving object', indoor(60), { seed: 18, tempo: 110 }, { distractors: MOVING }),
     groove('orange tape near skin', indoor(60), { seed: 19, tempo: 110, tape: ORANGE }),
+    groove('orange tape near skin, dim 30 fps', dim(30), { seed: 35, tempo: 100, tape: ORANGE }),
+    singles('orange tape near skin, dim 60 fps', dim(60), { seed: 36, tempo: 0, tape: ORANGE }, 6),
     cancelled('cancelled strokes 60 fps', indoor(60), { seed: 20, tempo: 0 }),
     cancelled('cancelled strokes 30 fps', indoor(30), { seed: 21, tempo: 0 }),
     flams('flams and unisons 60 fps', indoor(60), { seed: 22, tempo: 0 }),

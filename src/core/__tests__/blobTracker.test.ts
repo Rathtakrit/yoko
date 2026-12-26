@@ -137,6 +137,17 @@ describe('BlobTracker', () => {
     expect(sticks[0].y).toBeCloseTo(58 / 120, 2);
   });
 
+  it('learns still, weak colour as background and finds the tip that touches it', () => {
+    const rgba = createBackgroundFrame(160, 120);
+    drawFilledCircle(rgba, 160, 120, 60, 70, 8, 95, 175, 105);
+    drawFilledCircle(rgba, 160, 120, 60, 60, 3, 30, 235, 50);
+    const tracker = new BlobTracker();
+    for (let i = 0; i < 40; i++) tracker.detect(rgba, 160, 120, TEST_CALIBRATION);
+    const { sticks } = tracker.detect(rgba, 160, 120, TEST_CALIBRATION);
+    expect(sticks).toHaveLength(1);
+    expect(sticks[0].y).toBeCloseTo(60.5 / 120, 2);
+  });
+
   it('drops a large area of the same hue with weaker colour', () => {
     const rgba = createBackgroundFrame(160, 120);
     drawFilledCircle(rgba, 160, 120, 80, 70, 28, 95, 150, 100);

@@ -32,6 +32,8 @@ const STILL_RADIUS = 0.015;
 const STILL_MS = 500;
 const CHALLENGER_TRAVEL = 0.1;
 const CHALLENGER_FRAMES = 5;
+/** Hands move like sticks but show weaker colour, so a challenger must look as vivid. */
+const CHALLENGER_VIVIDNESS = 0.75;
 
 function createEmptyMarker(id: ColorTrackerId, role: ColorRole): TrackedMarker {
   return {
@@ -81,6 +83,8 @@ class Track {
   vy = 0;
   area = 0;
   mass = 0;
+  /** Vividness of the tip, averaged over the last frames. */
+  peak = 0;
   frames = 0;
   spot: Spot | null = null;
   minX = 0;
@@ -134,6 +138,7 @@ class Track {
     this.y = blob.y;
     this.area = blob.area;
     this.mass = blob.mass;
+    this.peak = this.frames === 1 ? blob.peak : this.peak + (blob.peak - this.peak) * 0.2;
     this.spot = spot;
     this.seenMs = nowMs;
   }
@@ -318,7 +323,9 @@ export class MarkerTrackManager {
     if (rival.frames < CHALLENGER_FRAMES || rival.travel < CHALLENGER_TRAVEL) return;
 
     const stuck = this.sticks.findIndex(
-      (s) => !s.isActive(nowMs, maxGapMs) || (s.spot !== null && nowMs - s.spot.sinceMs > STILL_MS),
+      (s) =>
+        rival.peak >= s.peak * CHALLENGER_VIVIDNESS &&
+        (!s.isActive(nowMs, maxGapMs) || (s.spot !== null && nowMs - s.spot.sinceMs > STILL_MS)),
     );
     if (stuck < 0) return;
     this.sticks[stuck] = rival;
