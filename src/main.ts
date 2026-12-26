@@ -24,6 +24,7 @@ import {
 import { HudController, queryHudElements, type UiMode } from './app/hud';
 import { OverlayRenderer, type PickReticle } from './app/overlayRenderer';
 import { DatasetRecorder } from './app/recorder';
+import { registerServiceWorker } from './app/serviceWorker';
 import { cloneDefaultZones, loadPersistedState, savePersistedState } from './app/storage';
 import { ZonesEditor } from './app/zonesEditor';
 
@@ -31,6 +32,7 @@ const video = document.getElementById('camera-video') as HTMLVideoElement;
 const overlayCanvas = document.getElementById('overlay-canvas') as HTMLCanvasElement;
 
 logBuildVersion();
+registerServiceWorker();
 
 const els = queryHudElements();
 const stage = els.stage;
