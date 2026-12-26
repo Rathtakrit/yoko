@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "score": "vite build --ssr src/bench/run.ts --outDir .worker/bench --logLevel warn && node .worker/bench/run.js",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

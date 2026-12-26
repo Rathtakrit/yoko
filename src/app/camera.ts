@@ -144,6 +144,11 @@ export class CameraSession {
     this.change({ phase: 'error', kind });
   }
 
+  private failLater(): void {
+    window.clearTimeout(this.timeout);
+    this.timeout = window.setTimeout(() => this.fail('timeout'), 10_000);
+  }
+
   private interrupt(): void {
     this.change({ phase: 'interrupted' });
   }
@@ -160,7 +165,8 @@ export class CameraSession {
     // getUserMedia cannot be cancelled. A late reply belongs only to its original request.
     const request = { phase: 'requesting' } as const;
     this.change(request);
-    this.timeout = window.setTimeout(() => this.fail('timeout'), 10_000);
+    // While the browser asks for permission, the player may take as long as they like.
+    if (this.permission?.state !== 'prompt') this.failLater();
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -189,6 +195,7 @@ export class CameraSession {
   private async warmUp(stream: MediaStream): Promise<void> {
     const warming = { phase: 'warming', stream } as const;
     this.change(warming);
+    this.failLater();
     const track = stream.getVideoTracks()[0];
     if (!track || track.readyState === 'ended') return this.fail('disconnected');
     this.listeners = new AbortController();

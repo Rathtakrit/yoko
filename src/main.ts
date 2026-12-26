@@ -5,6 +5,7 @@ import {
   KickMotionDetector,
   MarkerTrackManager,
   sampleColorRangeFromPatch,
+  StrikeDynamics,
   withHueTolerance,
   type ColorRole,
   type HitEvent,
@@ -24,6 +25,7 @@ import { HudController, queryHudElements, type UiMode } from './app/hud';
 import { setupInstall } from './app/install';
 import { OverlayRenderer, type PickReticle } from './app/overlayRenderer';
 import { DatasetRecorder } from './app/recorder';
+import { registerServiceWorker } from './app/serviceWorker';
 import { cloneDefaultZones, loadPersistedState, savePersistedState } from './app/storage';
 import { ScreenWakeLock } from './app/wakeLock';
 import { ZonesEditor } from './app/zonesEditor';
@@ -32,6 +34,7 @@ const video = document.getElementById('camera-video') as HTMLVideoElement;
 const overlayCanvas = document.getElementById('overlay-canvas') as HTMLCanvasElement;
 
 logBuildVersion();
+registerServiceWorker();
 
 const els = queryHudElements();
 const stage = els.stage;
@@ -41,6 +44,9 @@ const blobTracker = new BlobTracker();
 const trackManager = new MarkerTrackManager();
 const hitDetector = new HitDetector();
 const kickMotion = new KickMotionDetector();
+const stickDynamics = new StrikeDynamics();
+/** A marked foot or knee moves much less than a stick tip. */
+const footDynamics = new StrikeDynamics(1.2);
 const overlay = new OverlayRenderer();
 const recorder = new DatasetRecorder();
 
@@ -136,13 +142,12 @@ hud.syncCalibrationSwatches(state.calibration, state.kick.mode);
 hud.syncMode(uiMode, state.calibration, state.kick);
 hud.setRecorderAvailable(false);
 
-const unlockAudioOnce = () => {
-  if (state.soundEnabled) {
-    audio.unlock();
-  }
-};
-window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
-window.addEventListener('keydown', unlockAudioOnce, { once: true });
+const unlockAudio = () => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && camera.stream) audio.unlock();
+});
 
 setupInstall();
 els.guideBtn.addEventListener('click', () => els.guide.showModal());
@@ -342,15 +347,17 @@ overlayCanvas.addEventListener('pointerdown', (ev: PointerEvent) => {
   hud.syncMode(uiMode, state.calibration, state.kick);
 });
 
+function strikeLevel(hit: HitEvent): number {
+  // Motion in the kick zone says when the foot lands, but not how hard.
+  if (hit.tracker === 'kick-motion') return 0.85;
+  return (hit.tracker === 'foot' ? footDynamics : stickDynamics).level(hit.vy);
+}
+
 function handleHits(hits: HitEvent[]): void {
   for (const hit of hits) {
     zoneFlashMs[hit.zone] = hit.timestampMs;
     hud.registerHit(hit);
-    const intensity =
-      hit.tracker === 'kick-motion'
-        ? 0.88
-        : Math.min(1, Math.max(0.2, Math.abs(hit.vy) / 2.8));
-    audio.play(hit.zone, intensity);
+    audio.play(hit.zone, strikeLevel(hit), hit.soundMs - performance.now());
     recorder.recordHit(hit);
   }
 }
@@ -465,6 +472,8 @@ function resetTracking(): void {
   if (videoFrameId !== null) video.cancelVideoFrameCallback(videoFrameId);
   latestScanImage = null;
   trackManager.reset();
+  stickDynamics.reset();
+  footDynamics.reset();
   latestMarkers = createInitialMarkers();
   pickReticle = null;
   latestKickMotionLevel = 0;

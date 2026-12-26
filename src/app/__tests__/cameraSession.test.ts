@@ -33,9 +33,24 @@ describe('camera lifecycle', () => {
     expect(states.at(-1)?.phase).toBe('idle');
   });
 
-  it('disposes of a late stream without replacing the retry', async () => {
+  it('waits for the player to answer the permission prompt', async () => {
     vi.useFakeTimers();
     const { session, devices, stream, states } = fixture();
+    await vi.advanceTimersByTimeAsync(0);
+    let resolve!: (value: typeof stream) => void;
+    devices.getUserMedia.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    const pending = session.start();
+    vi.advanceTimersByTime(60_000);
+    expect(states.at(-1)?.phase).toBe('requesting');
+    resolve(stream);
+    await pending;
+    expect(states.at(-1)?.phase).toBe('live');
+  });
+
+  it('disposes of a late stream without replacing the retry', async () => {
+    vi.useFakeTimers();
+    const { session, devices, stream, states, permission } = fixture();
+    permission.state = 'granted';
     let resolve!: (value: typeof stream) => void;
     devices.getUserMedia.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     const pending = session.start();
