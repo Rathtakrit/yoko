@@ -16,6 +16,10 @@ const MIN_TAPE_SHARE = 0.16;
 /** Colour weaker than this on the 0 to 255 scale is not tape in any light. */
 const MIN_TAPE_COLOR = 9;
 
+/** Background colour weaker than this does not bend the tape's hue enough to matter. */
+const MIN_BACKDROP_COLOR = 18;
+const BACKDROP_RATE = 0.25;
+
 const SHARE_BINS = 32;
 const MAX_CLUTTER_BIN = 20;
 /** Two streaked tips cover well under this share of the frame, so more than this is clutter. */
@@ -37,6 +41,9 @@ interface TapeModel {
   floor: number;
   /** Turns distance along the axis into a share of the calibrated tape colour. */
   scale: number;
+  /** The calibrated tape colour itself. */
+  u: number;
+  v: number;
 }
 
 function tapeModel(range: ColorRange, noise: number): TapeModel {
@@ -49,7 +56,25 @@ function tapeModel(range: ColorRange, noise: number): TapeModel {
     slack: noise,
     floor: Math.max(MIN_TAPE_COLOR, chroma * MIN_TAPE_SHARE, noise * 3.2),
     scale: 1 / chroma,
+    u: Math.cos(radians) * chroma,
+    v: Math.sin(radians) * chroma,
   };
+}
+
+/**
+ * Share of tape in a pixel that shows (`u`, `v`) in front of a coloured backdrop, or 0. Blur over a
+ * red shirt pulls green tape through brown, so the share is measured from the shirt to the tape.
+ */
+function shareOverBackdrop(tape: TapeModel, u: number, v: number, backU: number, backV: number): number {
+  const axisU = tape.u - backU;
+  const axisV = tape.v - backV;
+  const length = Math.sqrt(axisU * axisU + axisV * axisV);
+  const du = u - backU;
+  const dv = v - backV;
+  const along = (du * axisU + dv * axisV) / length;
+  if (along < tape.floor || along < length * MIN_TAPE_SHARE) return 0;
+  const across = Math.abs(dv * axisU - du * axisV) / length;
+  return across <= along * tape.slope + tape.slack ? along / length : 0;
 }
 
 function getNowMs(): number {
@@ -64,6 +89,10 @@ export class BlobTracker {
   private mask = new Uint8Array(0);
   /** Share of the calibrated tape colour in each masked pixel. */
   private strength = new Float32Array(0);
+  /** Colour behind the sticks at each pixel, learned while no tape is there. */
+  private backU = new Float32Array(0);
+  private backV = new Float32Array(0);
+  private hasBackdrop = false;
   private noiseCounts = new Int32Array(256);
   private shareCounts = new Int32Array(SHARE_BINS);
   private runRow = new Int32Array(0);
@@ -93,6 +122,9 @@ export class BlobTracker {
     if (this.mask.length < pixelCount) {
       this.mask = new Uint8Array(pixelCount);
       this.strength = new Float32Array(pixelCount);
+      this.backU = new Float32Array(pixelCount);
+      this.backV = new Float32Array(pixelCount);
+      this.hasBackdrop = false;
       const maxRuns = Math.max(1024, Math.ceil(pixelCount / 2) + height);
       this.runRow = new Int32Array(maxRuns);
       this.runStart = new Int32Array(maxRuns);
@@ -348,7 +380,9 @@ export class BlobTracker {
   }
 
   private classify(rgba: Uint8ClampedArray, pixels: number, stick: TapeModel | null, foot: TapeModel | null): void {
-    const { mask, strength } = this;
+    const { mask, strength, backU, backV } = this;
+    const rate = this.hasBackdrop ? BACKDROP_RATE : 1;
+    this.hasBackdrop = true;
     const shares = this.shareCounts.fill(0);
     for (let i = 0; i < pixels; i++) {
       const p = i * 4;
@@ -380,6 +414,16 @@ export class BlobTracker {
             level = along * foot.scale;
           }
         }
+      }
+      if (role === 0) {
+        const bu = backU[i];
+        const bv = backV[i];
+        if (stick && rate < 1 && bu * bu + bv * bv > MIN_BACKDROP_COLOR * MIN_BACKDROP_COLOR) {
+          level = shareOverBackdrop(stick, u, v, bu, bv);
+          if (level > 0) role = 1;
+        }
+        backU[i] = bu + (u - bu) * rate;
+        backV[i] = bv + (v - bv) * rate;
       }
       mask[i] = role;
       if (role === 0) continue;

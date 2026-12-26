@@ -122,6 +122,21 @@ describe('BlobTracker', () => {
     expect(sticks[0].peak).toBeLessThan(0.4);
   });
 
+  it('finds a blurred tip in front of a coloured shirt', () => {
+    const rgba = createBackgroundFrame(160, 120);
+    drawFilledCircle(rgba, 160, 120, 80, 60, 45, 168, 50, 58);
+    const tracker = new BlobTracker();
+    expect(tracker.detect(rgba, 160, 120, TEST_CALIBRATION).sticks).toHaveLength(0);
+    // A third of green tape over that red looks brown.
+    for (let y = 50; y < 66; y++) {
+      for (let x = 70; x < 75; x++) rgba.set([122, 112, 55, 255], (y * 160 + x) * 4);
+    }
+    const { sticks } = tracker.detect(rgba, 160, 120, TEST_CALIBRATION);
+    expect(sticks).toHaveLength(1);
+    expect(sticks[0].x).toBeCloseTo(72.5 / 160, 2);
+    expect(sticks[0].y).toBeCloseTo(58 / 120, 2);
+  });
+
   it('drops a large area of the same hue with weaker colour', () => {
     const rgba = createBackgroundFrame(160, 120);
     drawFilledCircle(rgba, 160, 120, 80, 70, 28, 95, 150, 100);

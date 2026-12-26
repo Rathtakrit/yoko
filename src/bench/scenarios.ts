@@ -313,6 +313,10 @@ export function tuningScenarios(): Scenario[] {
     roll('double roll 60 fps', indoor(60), { seed: 24, tempo: 0 }, 11, 'double'),
     roll('double roll 120 fps', bright(120), { seed: 25, tempo: 0 }, 13, 'double'),
     dynamics('dynamics 60 fps', indoor(60), { seed: 26, tempo: 0 }),
+    groove('small tape dim 30 fps', dim(30), { seed: 29, tempo: 90 }, { tapeCm: 2 }),
+    singles('green tape over red shirt', indoor(60), { seed: 30, tempo: 0, shirt: '#a8323a' }, 7),
+    singles('blue tape over yellow shirt', indoor(60), { seed: 32, tempo: 0, tape: BLUE, shirt: '#c9a227' }, 7),
+    singles('pink tape over blue shirt', indoor(30), { seed: 31, tempo: 0, tape: PINK, shirt: '#2d4fa0' }, 6),
     groove('kick groove 60 fps', indoor(60), { seed: 27, tempo: 100 }, { kicks: kicks(kickRandom, 600, 8) }),
     groove('kick groove dim 30 fps', dim(30), { seed: 28, tempo: 90 }, { kicks: kicks(kickRandom, 667, 7) }),
   ];
