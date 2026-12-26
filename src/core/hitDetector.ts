@@ -224,7 +224,9 @@ export class HitDetector {
         if (entered) stroke.waiting = zoneId;
         return null;
       }
-      return this.hit(stroke, id, zoneId, marker, stroke.peakVy, nowMs, nowMs + delayMs);
+      // Falling tips keep speeding up, so judge the strike by its speed at the landing.
+      const gained = (vy - beforeVy) * Math.min(1.5, 0.5 + landingMs / this.frameMs);
+      return this.hit(stroke, id, zoneId, marker, Math.max(stroke.peakVy, vy + gained), nowMs, nowMs + delayMs);
     }
     return null;
   }
