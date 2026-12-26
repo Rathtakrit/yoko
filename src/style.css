@@ -145,7 +145,7 @@ nav button { padding: 0 16px; white-space: nowrap; }
 .stage:not([data-camera="live"]) #camera-video,
 .stage:not([data-camera="live"]):not([data-mode="zones"]) #overlay-canvas,
 .stage:not([data-camera="live"]) :is(#stop-camera-btn, #perf-hud),
-.stage:is([data-camera="live"], [data-camera="error"]) .welcome,
+.stage:is([data-camera="live"], [data-camera="error"], [data-camera="interrupted"]) .welcome,
 .stage[data-mode="zones"][data-camera="idle"] .welcome,
 .stage:is([data-camera="live"], [data-mode="zones"]) .viewfinder,
 .stage[data-mode="zones"] #stop-camera-btn { display: none; }
@@ -183,11 +183,10 @@ nav button { padding: 0 16px; white-space: nowrap; }
   background: #a5a59f;
 }
 [data-camera="live"] #camera-status::before { background: #52d6b1; }
-[data-camera="starting"] #camera-status::before { background: #ffca55; }
+:is([data-camera="requesting"], [data-camera="warming"]) #camera-status::before { background: #ffca55; }
 #perf-hud { font-size: 12px; font-variant-numeric: tabular-nums; color: #cfcec9; }
 #perf-hud.is-low-fps { color: #ffdc80; }
 #stop-camera-btn { top: 16px; right: 16px; width: 44px; }
-#stop-camera-btn:disabled { display: none; }
 .viewfinder {
   position: absolute;
   inset: 13% 9% 9%;
