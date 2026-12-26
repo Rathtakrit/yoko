@@ -56,6 +56,13 @@ export interface DetectedBlob {
   y: number;
   /** Pixel count in scan buffer. */
   area: number;
+  /**
+   * Tape colour added up over the blob, in fully taped pixels. A blurred streak covers more pixels
+   * with less colour each, so a tip keeps about the same mass at any speed.
+   */
+  mass: number;
+  /** Strongest share of the calibrated tape colour in the blob, near 1 for a sharp tip. */
+  peak: number;
   /** Normalized bounding box [0, 1]. */
   minX: number;
   minY: number;
@@ -72,7 +79,10 @@ export interface BlobDetectionResult {
 export interface TrackedMarker {
   id: ColorTrackerId;
   role: ColorRole;
+  /** The tip was seen in this frame. */
   visible: boolean;
+  /** The tip was missed for a moment, so `x` and `y` continue its last movement. */
+  predicted: boolean;
   x: number;
   y: number;
   prevX: number | null;
@@ -90,6 +100,8 @@ export interface HitEvent {
   zone: ZoneId;
   tracker: TrackerId;
   timestampMs: number;
+  /** When the drum should sound, on the same clock. Never before `timestampMs`. */
+  soundMs: number;
   x: number;
   y: number;
   vy: number;
@@ -100,8 +112,8 @@ export interface DetectorConfig {
   kickVelocityThreshold: number;
   stickCooldownMs: number;
   kickCooldownMs: number;
-  stickRearmUpwardVy: number;
-  kickRearmUpwardVy: number;
+  /** How long before the predicted landing the drum sounds, to make up for camera delay. */
+  leadMs: number;
   maxTrackGapMs: number;
 }
 
@@ -140,9 +152,8 @@ export const DEFAULT_ZONES: Record<ZoneId, HitZone> = {
 export const DEFAULT_DETECTOR_CONFIG: DetectorConfig = {
   stickVelocityThreshold: 0.8,
   kickVelocityThreshold: 0.45,
-  stickCooldownMs: 100,
+  stickCooldownMs: 45,
   kickCooldownMs: 120,
-  stickRearmUpwardVy: 0.25,
-  kickRearmUpwardVy: 0.15,
+  leadMs: 35,
   maxTrackGapMs: 120,
 };
