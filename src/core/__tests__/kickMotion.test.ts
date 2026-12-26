@@ -37,15 +37,14 @@ describe('KickMotionDetector', () => {
   const shakeConfig: KickConfig = { mode: 'shake', sensitivity: 5 };
 
   /** Plays leg positions given as [time, edge row], sampled at `fps`, and counts the kicks. */
-  function play(fps: number, path: readonly [number, number][]): number {
-    const detector = new KickMotionDetector();
+  function play(fps: number, path: readonly [number, number][], detector = new KickMotionDetector(), startMs = 1000): number {
     let kicks = 0;
     for (let ms = 0; ms <= path[path.length - 1][0]; ms += 1000 / fps) {
       const next = path.findIndex(([at]) => at > ms);
       const [fromMs, from] = path[Math.max(0, next - 1)];
       const [toMs, to] = path[next < 0 ? path.length - 1 : next];
       const edge = toMs > fromMs ? from + ((to - from) * (ms - fromMs)) / (toMs - fromMs) : to;
-      if (detector.process(renderThighFrame(edge), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, 1000 + ms).hit) kicks++;
+      if (detector.process(renderThighFrame(edge), WIDTH, HEIGHT, DEFAULT_ZONES.kick, stompConfig, startMs + ms).hit) kicks++;
     }
     return kicks;
   }
@@ -66,6 +65,14 @@ describe('KickMotionDetector', () => {
 
   it('plays quick double kicks', () => {
     expect(play(60, [[0, 88], [200, 84], [260, 88], [330, 84], [390, 88], [700, 88]])).toBe(2);
+  });
+
+  it('hears stomps after the camera paused and came back faster', () => {
+    const detector = new KickMotionDetector();
+    const stomp: [number, number][] = [[0, 84], [60, 84], [140, 88], [600, 88]];
+    [30, 60, 120, 30, 120, 60, 120].forEach((fps, i) => {
+      expect(play(fps, stomp, detector, 1000 + i * 1000)).toBe(1);
+    });
   });
 
   it('rejects uniform room exposure changes and stick-masked pixels', () => {

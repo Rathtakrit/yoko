@@ -86,11 +86,11 @@ export class KickMotionDetector {
 
   /** The newest frame that is old enough to compare with. Drops the ones before it. */
   private reference(nowMs: number): LumaFrame | null {
-    const { frames } = this;
-    const gapMs = frames.length > 0 ? nowMs - frames[frames.length - 1].atMs : 0;
+    const gapMs = this.frames.length > 0 ? nowMs - this.frames[this.frames.length - 1].atMs : 0;
     if (gapMs < 0 || gapMs > MAX_SPAN_MS) this.forget();
+    const { frames } = this;
     while (frames.length > 1 && nowMs - frames[1].atMs >= SPAN_MS) this.spare.push(frames.shift()!.cells);
-    return this.frames[0] ?? null;
+    return frames[0] ?? null;
   }
 
   /** Brightness step per row, averaged over both frames so that a fast edge is not misread. */
